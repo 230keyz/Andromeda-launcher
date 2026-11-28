@@ -210,7 +210,7 @@ internal object CueSports {
                 val today = playingToday(sport, league)
                 all.sortedWith(compareBy<Team>({ it.id !in today }, { it.name }))
             } catch (e: Exception) {
-                android.util.Log.w("Plume", "sports teams $sport/$league failed ($e)")
+                android.util.Log.w("Andromeda", "sports teams $sport/$league failed ($e)")
                 emptyList()
             }
             main.post { done(list) }
@@ -361,7 +361,7 @@ internal object CueSports {
             }
         }.distinctBy { it.id }.also { lastBoard[l.key] = it }
     } catch (e: Exception) {
-        android.util.Log.w("Plume", "sports scoreboard ${l.key} failed ($e)")
+        android.util.Log.w("Andromeda", "sports scoreboard ${l.key} failed ($e)")
         null
     }
 

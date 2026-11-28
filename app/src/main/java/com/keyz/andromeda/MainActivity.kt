@@ -121,7 +121,7 @@ import java.util.concurrent.Executors
 import org.json.JSONObject
 
 /** Light/dark from the launcher's theme setting; shared with the Gallery screensaver. Wallpaper: dark on a dark picture. */
-internal fun prefersDark(prefs: SharedPreferences) = when (prefs.getString("theme", "light")) {
+internal fun prefersDark(prefs: SharedPreferences) = when (prefs.getString("theme", "dark")) {
     "dark" -> true
     "wallpaper" -> prefs.getInt("glass_hue", GLASS_GREY).let { (it shr 16 and 0xFF) * 299 + (it shr 8 and 0xFF) * 587 + (it and 0xFF) * 114 } < 128_000
     "auto" -> autoDark(sunPlace(prefs), System.currentTimeMillis(), Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
@@ -468,10 +468,10 @@ class MainActivity : Activity() {
         allApps = findViewById(R.id.allApps)
         allAppsGrid = findViewById(R.id.allAppsGrid)
         wifi = findViewById(R.id.wifi)
-        // A new install starts with the light theme and Frosted glass.
+        // A new install starts with the dark (space) theme and Frosted glass.
         val info = packageManager.getPackageInfo(packageName, 0)
         if (info.firstInstallTime == info.lastUpdateTime && !prefs.contains("wp_light") && !prefs.contains("wp_dark"))
-            prefs.edit().putString("theme", "light").putString("glass_style", GlassStyle.FROSTED.key).apply()
+            prefs.edit().putString("theme", "dark").putString("glass_style", GlassStyle.FROSTED.key).apply()
         prefs.edit().apply {
             for (key in listOf("wp_light", "wp_dark")) {
                 val saved = prefs.getString(key, null)
@@ -1962,12 +1962,12 @@ class MainActivity : Activity() {
                             if (photo.download(packDir()) { openStream(PACK_URL + photo.file + "?v=" + photo.sha) }) changed += "pack:${photo.file}"
                         } catch (e: Exception) {
                             updateFailed = true
-                            android.util.Log.w("Plume", "wallpaper update: ${photo.file}", e)
+                            android.util.Log.w("Andromeda", "wallpaper update: ${photo.file}", e)
                         }
                     }
                     photos
                 } catch (e: Exception) {
-                    android.util.Log.w("Plume", "wallpaper catalogue", e)
+                    android.util.Log.w("Andromeda", "wallpaper catalogue", e)
                     null
                 }
                 ui.post {
@@ -1998,7 +1998,7 @@ class MainActivity : Activity() {
                 }
                 true
             } catch (e: Exception) {
-                android.util.Log.w("Plume", "wallpaper download", e)
+                android.util.Log.w("Andromeda", "wallpaper download", e)
                 false
             }
             ui.post {
@@ -3225,7 +3225,7 @@ class MainActivity : Activity() {
      * main list. Rows are found by name, so adding one never moves the others.
      */
     private fun renderSettings(at: Int = 0) {
-        val theme = prefs.getString("theme", "light")!!
+        val theme = prefs.getString("theme", "dark")!!
         val sort = prefs.getString("sort", "manual")!!
         val hidden = prefs.getStringSet("hidden_watch", emptySet())!!.size
         val weather = prefs.getString("weather", "off")!!
@@ -3422,7 +3422,7 @@ class MainActivity : Activity() {
                         getString(R.string.cancel) to { setupDialog?.dismiss() })
                 }
             },
-            R.string.default_launcher to Triple(getString(R.string.default_launcher), if (isDefaultHome()) "Plume" else getString(R.string.press_to_set)) { makeDefaultHome() },
+            R.string.default_launcher to Triple(getString(R.string.default_launcher), if (isDefaultHome()) "Andromeda" else getString(R.string.press_to_set)) { makeDefaultHome() },
             R.string.updates to Triple(getString(R.string.updates), when {
                 updating -> getString(R.string.updating)
                 checking -> getString(R.string.checking)
@@ -4633,7 +4633,7 @@ class MainActivity : Activity() {
             val artwork = if (pack == null) null else try {
                 IconPacks.load(this, pack, list.mapNotNull { it.launch.component?.flattenToString() })
             } catch (e: Exception) {
-                android.util.Log.w("Plume", "Icon pack unavailable: $pack", e)
+                android.util.Log.w("Andromeda", "Icon pack unavailable: $pack", e)
                 null
             }
             if (selectPack && pack != null && artwork == null) {
@@ -6660,7 +6660,7 @@ class MainActivity : Activity() {
                         else Settings.Secure.putString(contentResolver, key, value)
                     }
                 } catch (e: Exception) {
-                    android.util.Log.w("Plume", "Could not save screensaver timing", e)
+                    android.util.Log.w("Andromeda", "Could not save screensaver timing", e)
                     toast(getString(R.string.screensaver_delay_failed), long = true)
                 }
                 pickScreensaverDelay()
@@ -6710,7 +6710,7 @@ class MainActivity : Activity() {
                 dir.deleteRecursively()
                 part.renameTo(dir)
             } catch (e: Exception) {
-                android.util.Log.w("Plume", "download from $url failed ($e)")
+                android.util.Log.w("Andromeda", "download from $url failed ($e)")
                 part.deleteRecursively()
                 false
             }
@@ -6760,7 +6760,7 @@ class MainActivity : Activity() {
             val latest = try {
                 getJson("https://api.github.com/repos/$REPO/releases/latest").getString("tag_name").removePrefix("v")
             } catch (e: Exception) {
-                android.util.Log.w("Plume", "update check failed ($e)")
+                android.util.Log.w("Andromeda", "update check failed ($e)")
                 null
             }
             if (latest != null) prefs.edit().putString("upd_ver", latest).putLong("upd_time", System.currentTimeMillis()).apply()
@@ -6836,7 +6836,7 @@ class MainActivity : Activity() {
                         showBackup()
                     }
                 }.onFailure { e ->
-                    android.util.Log.w("Plume", "Settings transfer failed", e)
+                    android.util.Log.w("Andromeda", "Settings transfer failed", e)
                     toast(getString(R.string.settings_transfer_failed), long = true)
                 }
             }
@@ -6965,7 +6965,7 @@ class MainActivity : Activity() {
                 }
                 true
             } catch (e: Exception) {
-                android.util.Log.w("Plume", "update download failed ($e)")
+                android.util.Log.w("Andromeda", "update download failed ($e)")
                 apk.delete()
                 false
             }
@@ -7001,7 +7001,7 @@ class MainActivity : Activity() {
         if (status != PackageInstaller.STATUS_SUCCESS) {
             File(cacheDir, ApkProvider.NAME).delete()
             val why = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-            android.util.Log.w("Plume", "update install failed: $status $why")
+            android.util.Log.w("Andromeda", "update install failed: $status $why")
             if (status != PackageInstaller.STATUS_FAILURE_ABORTED) {
                 toast(getString(R.string.update_install_failed), long = true)
             }
@@ -7204,7 +7204,7 @@ class MainActivity : Activity() {
 
     private fun refreshWatchNext() {
         if (checkSelfPermission(TV_LISTINGS) != PackageManager.PERMISSION_GRANTED) {
-            android.util.Log.w("Plume", "continue watching: no $TV_LISTINGS")
+            android.util.Log.w("Andromeda", "continue watching: no $TV_LISTINGS")
             showWatchNext(Cards(emptyList(), null, emptyList()))
             return
         }
@@ -7212,7 +7212,7 @@ class MainActivity : Activity() {
             val cards = try {
                 queryWatchNext()
             } catch (e: Exception) {
-                android.util.Log.w("Plume", "continue watching failed ($e)")
+                android.util.Log.w("Andromeda", "continue watching failed ($e)")
                 Cards(emptyList(), null, emptyList())
             }
             ui.post { if (!isDestroyed) showWatchNext(cards) }
@@ -7241,7 +7241,7 @@ class MainActivity : Activity() {
             readPrograms(TvContract.buildPreviewProgramsUriForChannel(id), hidden, "ch$id")
         }
         val all = watchNext + channels
-        android.util.Log.i("Plume", "continue watching: ${watchNext.size} from Watch Next, ${channels.size} from ${on.size} channels")
+        android.util.Log.i("Andromeda", "continue watching: ${watchNext.size} from Watch Next, ${channels.size} from ${on.size} channels")
         publishingPkgs = all.mapNotNull { it.second.pkg }.toSet()
         return Cards(emptyList(), null, newestPerApp(all.filter { it.second.pkg !in off }.distinctBy { it.second.intent ?: it.second.title }, PER_APP) { it.group }
             .take(ROW_CARDS))
@@ -7390,7 +7390,7 @@ class MainActivity : Activity() {
     private fun readPrograms(uri: Uri, hidden: Set<String>, group: String? = null): List<Pair<Long, Prog>> {
         val out = ArrayList<Triple<Long, Long, Prog>>()
         val cursor = contentResolver.query(uri, programColumns(uri), null, null, null)
-        if (cursor == null) android.util.Log.w("Plume", "no TV provider answer for $uri") // provider hidden from us or missing
+        if (cursor == null) android.util.Log.w("Andromeda", "no TV provider answer for $uri") // provider hidden from us or missing
         cursor?.use { c ->
             fun str(col: String) = c.getColumnIndex(col).let { if (it < 0 || c.isNull(it)) null else c.getString(it) }
             fun num(col: String) = c.getColumnIndex(col).let { if (it < 0 || c.isNull(it)) 0L else c.getLong(it) }

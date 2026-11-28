@@ -8,7 +8,7 @@
     <string name="isl_access">Notification access</string>
     <string name="isl_access_on">Allowed</string>
     <string name="isl_access_off">Give access</string>
-    <string name="help_isl_access">Needed for music and alerts from other apps. Plume reads only what Cue shows and sends nothing.</string>
+    <string name="help_isl_access">Needed for music and alerts from other apps. Andromeda reads only what Cue shows and sends nothing.</string>
     <string name="isl_access_adb">Needs ADB</string>
     <string name="isl_overlay_access">Show over apps</string>
     <string name="help_isl_overlay_access">Lets Cue show alerts on top of other apps. Cue never takes the remote from the app.</string>
@@ -20,7 +20,7 @@
     <string name="isl_seconds">%d s</string>
     <string name="isl_alert_open">Open</string>
     <string name="isl_alert_dismiss">Dismiss</string>
-    <string name="isl_overlay_denied">Not allowed. Alerts show on Home only. If the TV shows Plume as Allowed, turn it off and on again.</string>
+    <string name="isl_overlay_denied">Not allowed. Alerts show on Home only. If the TV shows Andromeda as Allowed, turn it off and on again.</string>
     <string name="isl_adb_title">Give access with ADB</string>
     <string name="isl_adb_fire">Fire TV has no screen for notification access. Amazon lets only its own apps ask for it. You can give access one time with ADB.</string>
     <string name="isl_adb_tv">This TV has no screen for this access. You can give access one time with ADB.</string>
@@ -30,7 +30,7 @@
     <string name="isl_adb_dev">Open Developer options</string>
     <string name="isl_adb_wait">If the TV asks to allow debugging, select Allow.</string>
     <string name="isl_adb_done">Access given. You can turn ADB debugging off now.</string>
-    <string name="isl_adb_failed">Plume could not give access on this TV. Check that ADB debugging is on, or use a computer.</string>
+    <string name="isl_adb_failed">Andromeda could not give access on this TV. Check that ADB debugging is on, or use a computer.</string>
     <string name="isl_adb_computer">Use a computer</string>
     <string name="isl_adb_computer_body">On a computer on the same network, run these:</string>
     <string name="isl_music">Music</string>
@@ -67,10 +67,10 @@
     <string name="isl_teams_failed">Couldn\'t load teams. Check the internet and try again.</string>
     <string name="isl_following">Following</string>
     <string name="isl_wx_rain_row">Rain and snow soon</string>
-    <string name="help_isl_wx_rain">Rain or snow in the next hour. When on, Plume sends your saved weather location to Open-Meteo.</string>
+    <string name="help_isl_wx_rain">Rain or snow in the next hour. When on, Andromeda sends your saved weather location to Open-Meteo.</string>
     <string name="isl_wx_needs_place">Needs the weather location (Clock &amp; weather).</string>
-    <string name="isl_update_row">Plume updates</string>
-    <string name="help_isl_update">How far an update of Plume is.</string>
+    <string name="isl_update_row">Andromeda updates</string>
+    <string name="help_isl_update">How far an update of Andromeda is.</string>
     <string name="isl_custom">Other length…</string>
     <string name="isl_custom_hint">Minutes</string>
     <string name="isl_start">Start</string>
@@ -82,9 +82,9 @@
     <string name="isl_menu_wx_off">Turn off this weather note</string>
     <string name="isl_menu_settings">Cue settings</string>
     <string name="isl_access_card_title">Music and alerts on Cue</string>
-    <string name="isl_access_card_body">Allow notification access, and Cue shows what plays in Spotify and other apps, with calls and doorbell alerts. Plume sends nothing anywhere.</string>
+    <string name="isl_access_card_body">Allow notification access, and Cue shows what plays in Spotify and other apps, with calls and doorbell alerts. Andromeda sends nothing anywhere.</string>
     <string name="isl_access_give">Give access</string>
-    <string name="isl_update_title">Updating Plume</string>
+    <string name="isl_update_title">Updating Andromeda</string>
     <string name="isl_update_progress">%1$s · %2$d%%</string>
     <string name="isl_update_installing">Installing…</string>
 

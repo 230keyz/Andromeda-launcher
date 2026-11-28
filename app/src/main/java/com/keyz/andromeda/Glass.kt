@@ -86,17 +86,20 @@ internal fun meanColour(px: IntArray): Int {
     return (0xFF shl 24) or ((r / n).toInt() shl 16) or ((g / n).toInt() shl 8) or (b / n).toInt()
 }
 
+/** Andromeda's dark glass base (red, green, blue): a deep indigo instead of Plume's neutral grey. */
+private val SPACE_INDIGO = intArrayOf(22, 20, 36)
+
 /** The tint before a wallpaper's colour is known. */
 internal const val GLASS_GREY = 0xFF808080.toInt()
 
 /**
  * The glass's tint, at [alpha]: dark grey ([dark]) or white with a tenth of the wallpaper's own colour [hue]. Only a
  * hint of it: more turned a red photo's glass brown and a green one's olive, which read as dirty, not as glass. Dark
- * is a dark grey, not pure black: it reads as dark frosted glass, black reads as smoked.
+ * is a deep space indigo, not pure black: it reads as dark frosted glass, black reads as smoked.
  */
 internal fun glassHue(hue: Int, dark: Boolean, alpha: Int): Int {
     val c = IntArray(3) { k -> hue shr (16 - 8 * k) and 0xFF }
-    for (k in 0..2) c[k] = if (dark) 24 + c[k] * 8 / 100 else 255 - (255 - c[k]) * 10 / 100
+    for (k in 0..2) c[k] = if (dark) SPACE_INDIGO[k] + c[k] * 8 / 100 else 255 - (255 - c[k]) * 10 / 100
     return (alpha shl 24) or (c[0] shl 16) or (c[1] shl 8) or c[2]
 }
 
@@ -455,10 +458,10 @@ internal class GlassLayer(context: Context) : View(context) {
                         }
                     } catch (e: Exception) {
                         failed = true
-                        android.util.Log.w("Plume", "glass cache failed", e)
+                        android.util.Log.w("Andromeda", "glass cache failed", e)
                     } catch (e: OutOfMemoryError) {
                         failed = true
-                        android.util.Log.w("Plume", "glass cache memory exhausted")
+                        android.util.Log.w("Andromeda", "glass cache memory exhausted")
                     } finally {
                         post {
                             baking = false

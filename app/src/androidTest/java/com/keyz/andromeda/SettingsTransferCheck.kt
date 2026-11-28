@@ -36,9 +36,9 @@ class SettingsTransferCheck(private val runner: Instrumentation) {
             check(prefs.getLong("upd_time", 0) == 123L)
             val before = prefs.all
             for (bad in listOf("{", "{}", "[]", bytes.toString(Charsets.UTF_8) + "garbage",
-                "{\"format\":\"plume-settings\",\"version\":2,\"settings\":{}}",
-                "{\"format\":\"plume-settings\",\"version\":1,\"settings\":{\"clock_style\":\"bad\"}}",
-                "{\"format\":\"plume-settings\",\"version\":1,\"settings\":{\"app_anim\":null}}")) {
+                "{\"format\":\"andromeda-settings\",\"version\":2,\"settings\":{}}",
+                "{\"format\":\"andromeda-settings\",\"version\":1,\"settings\":{\"clock_style\":\"bad\"}}",
+                "{\"format\":\"andromeda-settings\",\"version\":1,\"settings\":{\"app_anim\":null}}")) {
                 file.writeText(bad)
                 fails { SettingsTransfer.restore(prefs, SettingsTransfer.load(file)) }
                 check(prefs.all == before) { "Rejected file changed settings" }
