@@ -98,7 +98,7 @@ done
 gist "TV: $BRAND $MODEL_RAW, Android $ANDROID (sdk $SDK), build $BUILD"
 printf 'seconds since boot = %s\n' "$(tv cat /proc/uptime | cut -d' ' -f1)" | tee -a "$OUT"
 note "--- launcher and Home-related packages"
-devgrep "amazon.tv.launcher|amazon.tahoe|firehomestarter|amazon.tv.quicksettings|tv.settings|launcherx|dev.plume|projectivy|wolf|homeonfire|toolicious" pm list packages
+devgrep "amazon.tv.launcher|amazon.tahoe|firehomestarter|amazon.tv.quicksettings|tv.settings|launcherx|com.keyz.andromeda|projectivy|wolf|homeonfire|toolicious" pm list packages
 PKGS=$R
 devgrep "versionName|versionCode" dumpsys package com.amazon.tv.launcher
 note "--- System features: Plume treats a TV as a Fire TV when amazon.hardware.fire_tv is listed"
@@ -130,7 +130,7 @@ tv input keyevent KEYCODE_BACK >/dev/null
 sleep 1
 devgrep "Bound services|Enabled services|^ *services:\{" dumpsys accessibility
 ACC=$R
-case $ENABLED in *dev.plume/*) PLUME_SET=yes ;; *) PLUME_SET=no ;; esac
+case $ENABLED in *com.keyz.andromeda/*) PLUME_SET=yes ;; *) PLUME_SET=no ;; esac
 # The list of bound services starts on a line "Bound services:{" (Android 10 and later) or "services:{" (Fire OS 7,
 # Android 9) and can go on over the next lines. It ends at the line that closes it ("}" or "}]"), at the next list
 # ("Enabled services:{"...), or after 20 lines, so that a word further down the dump is never taken for a service.
@@ -236,7 +236,7 @@ step "HOME double press" "Get ready to press HOME TWICE quickly. Press Enter, th
 # What is in front now ($TO, after the double press) tells which step makes sense, not whether the service is on:
 # Plume can be on and still not be in front.
 case $TO in
-  dev.plume/*|dev.plume.*/*)
+  com.keyz.andromeda/*|com.keyz.andromeda.*/*)
     # Plume's own home is in front: the common case, and one where Plume's jump may not happen (see HomeWatch).
     step "HOME from Plume's home" "Plume is on screen. Get ready to press HOME once, then wait 10 seconds without touching anything. Press Enter, then do it." 44 ;;
   *)
@@ -307,10 +307,10 @@ fi
 # --- 8. Plume, if present -------------------------------------------------------------------------
 if printf '%s\n' "$PKGS" | grep -q '^package:dev\.plume$'; then
   section "8. Plume on this TV"
-  devgrep "versionName|installerPackageName|packageSource|WRITE_SECURE_SETTINGS" dumpsys package dev.plume
+  devgrep "versionName|installerPackageName|packageSource|WRITE_SECURE_SETTINGS" dumpsys package com.keyz.andromeda
   PLV=$(printf '%s\n' "$R" | grep -m1 versionName | sed 's/^ *//')
-  [ -n "$PLV" ] || { sleep 1; PLV=$(tv dumpsys package dev.plume | grep -m1 versionName | sed 's/^ *//'); } # the TV answered nothing: ask once more
-  devrun appops get dev.plume ACCESS_RESTRICTED_SETTINGS
+  [ -n "$PLV" ] || { sleep 1; PLV=$(tv dumpsys package com.keyz.andromeda | grep -m1 versionName | sed 's/^ *//'); } # the TV answered nothing: ask once more
+  devrun appops get com.keyz.andromeda ACCESS_RESTRICTED_SETTINGS
   note "--- Is Plume exempt from Doze? (a line with Plume = yes)"
   devgrep "plume" dumpsys deviceidle whitelist
   gist "Plume ${PLV:-version not read} installed"
