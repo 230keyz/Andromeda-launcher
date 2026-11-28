@@ -36,7 +36,7 @@
 # Settings > System > Developer options > USB debugging or Network debugging. The first connection shows
 # "Allow USB debugging?" on the TV: tick "Always allow" and accept.
 
-PKG=dev.plume
+PKG=com.keyz.andromeda
 SERVICE=$PKG/$PKG.HomeOverride
 GRANT=android.permission.WRITE_SECURE_SETTINGS
 STATE=/data/local/tmp/plume-install.state

@@ -11,7 +11,7 @@ import json, os, re, sys
 
 SP = os.environ["FAKE_STATE"]
 KIND = os.environ.get("FAKE_KIND", "fire7")
-SVC = "dev.plume/dev.plume.HomeOverride"
+SVC = "com.keyz.andromeda/com.keyz.andromeda.HomeOverride"
 STOCK = "com.amazon.tv.launcher"
 FIRE = KIND.startswith("fire")
 if os.path.exists(SP):
@@ -70,9 +70,9 @@ elif line.startswith("getprop ro.build.version.release"): out = rel
 elif line.startswith("getprop ro.build.version.sdk"): out = sdk
 elif line == "pm list features": out = "feature:android.software.leanback" + ("\nfeature:amazon.hardware.fire_tv" if FIRE else "")
 elif line == "pm list packages":
-    out = "package:com.android.settings" + ("\npackage:dev.plume" if st["installed"] else "") + ("\npackage:com.google.android.apps.tv.launcherx" if KIND == "google" else "")
+    out = "package:com.android.settings" + ("\npackage:com.keyz.andromeda" if st["installed"] else "") + ("\npackage:com.google.android.apps.tv.launcherx" if KIND == "google" else "")
 elif line == "pm list packages -d": out = "\n".join("package:" + p for p in st["disabled"])
-elif line == "dumpsys package dev.plume":
+elif line == "dumpsys package com.keyz.andromeda":
     out = "    versionName=1.6\n" + ("    android.permission.WRITE_SECURE_SETTINGS: granted=true" if st["granted"] else "")
 elif line == "settings get secure enabled_accessibility_services": out = st["enabled"] or "null"
 elif line == "settings get secure accessibility_enabled": out = "1" if st["enabled"] else "0"
@@ -96,7 +96,7 @@ elif line.startswith("pm enable"):
     out = "Package %s new state: enabled" % pkg
 elif line.startswith("am start"): st["top"] = "com.android.settings/.Settings"
 elif line == "input keyevent KEYCODE_HOME":
-    if service_on() and "FAKE_HOME_BROKEN" not in os.environ: st["top"] = "dev.plume/.MainActivity"
+    if service_on() and "FAKE_HOME_BROKEN" not in os.environ: st["top"] = "com.keyz.andromeda/.MainActivity"
     elif STOCK not in st["disabled"]: st["top"] = (STOCK if FIRE else "launcherx") + "/.Home"
 elif line.startswith("cat "): out = st["files"].get(line.split()[1], "cat: %s: No such file or directory" % line.split()[1])
 elif line.startswith("rm -f "): st["files"].pop(line.split()[2], None)

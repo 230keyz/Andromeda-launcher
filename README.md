@@ -104,7 +104,7 @@ Android 13+ greys out the Accessibility switch for sideloaded apps, and most Goo
 
    ```sh
    adb connect <tv-address>:5555
-   adb shell pm grant dev.plume android.permission.WRITE_SECURE_SETTINGS
+   adb shell pm grant com.keyz.andromeda android.permission.WRITE_SECURE_SETTINGS
    ```
 
 4. Accept the prompt on the TV, then choose **Try again** in Plume. Plume turns the service on by itself.
@@ -139,7 +139,7 @@ HyperOS 3 opens Xiaomi's home even with Plume as the Home app, and hides **Allow
 4. Keep Plume running during Shutdown. The change works after the restart:
 
    ```sh
-   adb shell settings put system str_killbackgroud_pkg_white_list dev.plume
+   adb shell settings put system str_killbackgroud_pkg_white_list com.keyz.andromeda
    adb reboot
    ```
 
@@ -226,7 +226,7 @@ Fire TV does not send Home presses to the service. Smooth volume can also turn H
 - **Your photos:** **Add from phone…** shows a QR code. Scan it on the same Wi-Fi and upload. Or pick **Choose a folder on this TV…** for a folder or USB drive that rotates on a timer. Or copy files over adb:
 
   ```sh
-  adb push my-wallpaper.jpg /sdcard/Android/data/dev.plume/files/wallpapers/
+  adb push my-wallpaper.jpg /sdcard/Android/data/com.keyz.andromeda/files/wallpapers/
   ```
 
 - **Aerial Views screensaver:** **Plume settings → Screensaver → Screensaver → Aerial Views**. It uses the scenes you downloaded for the wallpaper, so nothing downloads twice. Press ◀ or ▶ to skip.
@@ -252,17 +252,17 @@ Open **Plume settings → Backup → Save backup**. Plume shows the file path af
 Saving replaces the previous backup file.
 Copy the file off the TV before uninstalling Plume. Uninstall removes the app's backup folder.
 
-The usual path is `/sdcard/Android/media/dev.plume/backup/plume-settings.json`:
+The usual path is `/sdcard/Android/media/com.keyz.andromeda/backup/plume-settings.json`:
 
 ```sh
-adb pull /sdcard/Android/media/dev.plume/backup/plume-settings.json
+adb pull /sdcard/Android/media/com.keyz.andromeda/backup/plume-settings.json
 ```
 
 On the destination TV, install and open Plume, then copy the file:
 
 ```sh
-adb shell mkdir -p /sdcard/Android/media/dev.plume/backup
-adb push plume-settings.json /sdcard/Android/media/dev.plume/backup/plume-settings.json
+adb shell mkdir -p /sdcard/Android/media/com.keyz.andromeda/backup
+adb push plume-settings.json /sdcard/Android/media/com.keyz.andromeda/backup/plume-settings.json
 ```
 
 Select **Plume settings → Backup → Restore backup** and confirm. Plume reloads the home screen.

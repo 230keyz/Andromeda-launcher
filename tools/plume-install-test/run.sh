@@ -16,7 +16,7 @@ PATH=$WORK/bin:$PATH
 FAKE_STATE=$WORK/tv.json
 export PATH FAKE_STATE
 STATE=/data/local/tmp/plume-install.state
-SVC=dev.plume/dev.plume.HomeOverride
+SVC=com.keyz.andromeda/com.keyz.andromeda.HomeOverride
 OTHER=com.example/com.example.Other
 N=0 BAD=0
 

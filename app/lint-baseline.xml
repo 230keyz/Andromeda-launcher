@@ -7,7 +7,7 @@
         errorLine1="    override fun onBackPressed() {"
         errorLine2="                 ~~~~~~~~~~~~~">
         <location
-            file="src/main/java/dev/plume/MainActivity.kt"
+            file="src/main/java/com/keyz/andromeda/MainActivity.kt"
             line="810"
             column="18"/>
     </issue>
@@ -18,7 +18,7 @@
         errorLine1="        if (e.keyCode == KeyEvent.KEYCODE_BACK) {"
         errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/dev/plume/MainActivity.kt"
+            file="src/main/java/com/keyz/andromeda/MainActivity.kt"
             line="2823"
             column="26"/>
     </issue>
@@ -29,7 +29,7 @@
         errorLine1="            e.keyCode == KeyEvent.KEYCODE_BACK -&gt; if (e.action == KeyEvent.ACTION_UP) endTopMove(false)"
         errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/dev/plume/MainActivity.kt"
+            file="src/main/java/com/keyz/andromeda/MainActivity.kt"
             line="2934"
             column="26"/>
     </issue>
@@ -41,7 +41,7 @@
         errorLine1="                prefs.edit().putBoolean(&quot;smooth_volume&quot;, !prefs.getBoolean(&quot;smooth_volume&quot;, false)).commit()"
         errorLine2="                                                                                                    ~~~~~~~~">
         <location
-            file="src/main/java/dev/plume/MainActivity.kt"
+            file="src/main/java/com/keyz/andromeda/MainActivity.kt"
             line="1567"
             column="101"/>
     </issue>
@@ -52,7 +52,7 @@
         errorLine1="import android.media.ExifInterface"
         errorLine2="       ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/dev/plume/WallpaperUpload.kt"
+            file="src/main/java/com/keyz/andromeda/WallpaperUpload.kt"
             line="9"
             column="8"/>
     </issue>
@@ -63,7 +63,7 @@
         errorLine1="        when (open().use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }) {"
         errorLine2="                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/dev/plume/WallpaperUpload.kt"
+            file="src/main/java/com/keyz/andromeda/WallpaperUpload.kt"
             line="155"
             column="28"/>
     </issue>
@@ -74,7 +74,7 @@
         errorLine1="            startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_HOME), ROLE_REQUEST)"
         errorLine2="                                                                 ~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/dev/plume/MainActivity.kt"
+            file="src/main/java/com/keyz/andromeda/MainActivity.kt"
             line="544"
             column="66"/>
     </issue>
@@ -85,7 +85,7 @@
         errorLine1="            startActivityForResult(getSystemService(RoleManager::class.java).createRequestRoleIntent(RoleManager.ROLE_HOME), ROLE_REQUEST)"
         errorLine2="                                                                                                     ~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/dev/plume/MainActivity.kt"
+            file="src/main/java/com/keyz/andromeda/MainActivity.kt"
             line="631"
             column="102"/>
     </issue>
@@ -96,7 +96,7 @@
         errorLine1="        if (roles != null &amp;&amp; roles.isRoleAvailable(RoleManager.ROLE_HOME) &amp;&amp; !roles.isRoleHeld(RoleManager.ROLE_HOME)) {"
         errorLine2="                                   ~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/dev/plume/MainActivity.kt"
+            file="src/main/java/com/keyz/andromeda/MainActivity.kt"
             line="542"
             column="36"/>
     </issue>
@@ -107,7 +107,7 @@
         errorLine1="        if (roles != null &amp;&amp; roles.isRoleAvailable(RoleManager.ROLE_HOME) &amp;&amp; !roles.isRoleHeld(RoleManager.ROLE_HOME)) {"
         errorLine2="                                                                                    ~~~~~~~~~~">
         <location
-            file="src/main/java/dev/plume/MainActivity.kt"
+            file="src/main/java/com/keyz/andromeda/MainActivity.kt"
             line="542"
             column="85"/>
     </issue>
@@ -118,7 +118,7 @@
         errorLine1="            startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_HOME), ROLE_REQUEST)"
         errorLine2="                                         ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/dev/plume/MainActivity.kt"
+            file="src/main/java/com/keyz/andromeda/MainActivity.kt"
             line="544"
             column="42"/>
     </issue>
@@ -129,7 +129,7 @@
         errorLine1="        if (roles != null &amp;&amp; roles.isRoleAvailable(RoleManager.ROLE_HOME) &amp;&amp; !roles.isRoleHeld(RoleManager.ROLE_HOME)) rolePopup()"
         errorLine2="                                   ~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/dev/plume/MainActivity.kt"
+            file="src/main/java/com/keyz/andromeda/MainActivity.kt"
             line="597"
             column="36"/>
     </issue>
@@ -140,7 +140,7 @@
         errorLine1="        if (roles != null &amp;&amp; roles.isRoleAvailable(RoleManager.ROLE_HOME) &amp;&amp; !roles.isRoleHeld(RoleManager.ROLE_HOME)) rolePopup()"
         errorLine2="                                                                                    ~~~~~~~~~~">
         <location
-            file="src/main/java/dev/plume/MainActivity.kt"
+            file="src/main/java/com/keyz/andromeda/MainActivity.kt"
             line="597"
             column="85"/>
     </issue>
@@ -151,7 +151,7 @@
         errorLine1="            startActivityForResult(getSystemService(RoleManager::class.java).createRequestRoleIntent(RoleManager.ROLE_HOME), ROLE_REQUEST)"
         errorLine2="                                                                             ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/dev/plume/MainActivity.kt"
+            file="src/main/java/com/keyz/andromeda/MainActivity.kt"
             line="631"
             column="78"/>
     </issue>
@@ -162,7 +162,7 @@
         errorLine1="            startActivityForResult(getSystemService(RoleManager::class.java).createRequestRoleIntent(RoleManager.ROLE_HOME), ROLE_REQUEST)"
         errorLine2="                                                    ~~~~~~~~~~~">
         <location
-            file="src/main/java/dev/plume/MainActivity.kt"
+            file="src/main/java/com/keyz/andromeda/MainActivity.kt"
             line="631"
             column="53"/>
     </issue>
@@ -279,15 +279,15 @@
 
     <issue
         id="UnsafeIntentLaunch"
-        message="This intent could be coming from an untrusted source. It is later launched by an unprotected component dev.plume.MainActivity. You could either make the component dev.plume.MainActivity protected; or sanitize this intent using androidx.core.content.IntentSanitizer."
+        message="This intent could be coming from an untrusted source. It is later launched by an unprotected component com.keyz.andromeda.MainActivity. You could either make the component com.keyz.andromeda.MainActivity protected; or sanitize this intent using androidx.core.content.IntentSanitizer."
         errorLine1="            intent.getParcelableExtra&lt;Intent>(Intent.EXTRA_INTENT)?.let { startActivity(it) }"
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/dev/plume/MainActivity.kt"
+            file="src/main/java/com/keyz/andromeda/MainActivity.kt"
             line="3196"
             column="13"/>
         <location
-            file="src/main/java/dev/plume/MainActivity.kt"
+            file="src/main/java/com/keyz/andromeda/MainActivity.kt"
             line="3196"
             column="75"
             message="The unsafe intent is launched here."/>
@@ -299,7 +299,7 @@
         errorLine1="    override fun onReceive(c: Context, i: Intent) {"
         errorLine2="                 ~~~~~~~~~">
         <location
-            file="src/main/java/dev/plume/MainActivity.kt"
+            file="src/main/java/com/keyz/andromeda/MainActivity.kt"
             line="214"
             column="18"/>
     </issue>

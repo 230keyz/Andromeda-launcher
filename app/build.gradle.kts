@@ -6,16 +6,16 @@ plugins {
 
 // No dependencies on purpose: framework Views only, to keep RAM and APK size minimal.
 android {
-    namespace = "dev.plume"
+    namespace = "com.keyz.andromeda"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "dev.plume"
+        applicationId = "com.keyz.andromeda"
         minSdk = 26
         targetSdk = 36
         versionCode = 11
         versionName = "1.8"
-        testInstrumentationRunner = "dev.plume.ActivityTest"
+        testInstrumentationRunner = "com.keyz.andromeda.ActivityTest"
         // What's new: only this version's section of CHANGELOG.md ships, one entry per line, ** marks kept for bold.
         // A ### heading ships as a line that starts with #. A fix release (1.7.1) ships its x.y section after its own,
         // so people who update from 1.6 still see what 1.7 brought.
