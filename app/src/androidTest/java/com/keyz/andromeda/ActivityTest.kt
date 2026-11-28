@@ -154,7 +154,7 @@ class ActivityTest : Instrumentation() {
                         targetContext.startActivity(Intent(targetContext, MainActivity::class.java)
                             .setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
-                    val home = checkNotNull(monitor.waitForActivityWithTimeout(3_000)) { "Home did not resume Plume" }
+                    val home = checkNotNull(monitor.waitForActivityWithTimeout(3_000)) { "Home did not resume Andromeda" }
                     check(home === activity) { "Home opened a duplicate activity" }
                     await("Home did not close All apps") { !home.findViewById<View>(R.id.allApps).isShown }
                     if (home !== activity) runOnMainSync { home.finish() }
@@ -272,7 +272,7 @@ class ActivityTest : Instrumentation() {
                     }
                 }
                 check(attempts == 1) { "Denied launch was retried" }
-                check(!activity.isFinishing && !activity.isDestroyed) { "Denied launch closed Plume" }
+                check(!activity.isFinishing && !activity.isDestroyed) { "Denied launch closed Andromeda" }
             } finally {
                 removeMonitor(monitor)
             }

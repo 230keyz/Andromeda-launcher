@@ -35,7 +35,7 @@ internal object SettingsTransfer {
 
     @Suppress("DEPRECATION")
     fun file(context: Context): File = File(context.externalMediaDirs.firstOrNull()
-        ?: throw IOException("External media storage is unavailable"), "backup/plume-settings.json")
+        ?: throw IOException("External media storage is unavailable"), "backup/andromeda-settings.json")
 
     fun portable(all: Map<String, *>): Map<String, Any> {
         val values = all.filterKeys { it in keys }.toMutableMap()
@@ -92,7 +92,7 @@ internal object SettingsTransfer {
     fun encode(all: Map<String, *>): ByteArray {
         val settings = JSONObject()
         portable(all).forEach { (key, value) -> settings.put(key, if (value is Set<*>) JSONArray(value.toList()) else value) }
-        return JSONObject().put("format", "plume-settings").put("version", 1).put("settings", settings)
+        return JSONObject().put("format", "andromeda-settings").put("version", 1).put("settings", settings)
             .toString(2).toByteArray(Charsets.UTF_8).also { require(it.size <= LIMIT) { "Settings file is too large" } }
     }
 
@@ -116,7 +116,7 @@ internal object SettingsTransfer {
         val parser = JSONTokener(text)
         val root = parser.nextValue()
         require(root is JSONObject && parser.nextClean() == '\u0000') { "Invalid settings file" }
-        require(root.opt("format") == "plume-settings" && root.opt("version") == 1) { "Unsupported settings file" }
+        require(root.opt("format") == "andromeda-settings" && root.opt("version") == 1) { "Unsupported settings file" }
         val settings = root.getJSONObject("settings")
         val values = LinkedHashMap<String, Any?>().apply {
             for (key in settings.keys()) {

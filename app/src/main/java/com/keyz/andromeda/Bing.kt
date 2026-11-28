@@ -72,7 +72,7 @@ internal object Bing {
                     }
                 }
             } catch (e: Exception) {
-                android.util.Log.w("Plume", "Bing picture failed ($e)") // logged only: yesterday's picture stays
+                android.util.Log.w("Andromeda", "Bing picture failed ($e)") // logged only: yesterday's picture stays
             } finally {
                 inFlight.set(false)
             }

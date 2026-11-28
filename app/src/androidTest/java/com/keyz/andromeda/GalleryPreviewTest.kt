@@ -39,7 +39,7 @@ class GalleryPreviewTest(private val runner: Instrumentation) {
                 runOnMainSync {
                     MainActivity::class.java.getDeclaredMethod("testScreensaver").apply { isAccessible = true }.invoke(launcher)
                 }
-                preview = checkNotNull(monitor.waitForActivityWithTimeout(3_000)) { "Plume preview did not start" }
+                preview = checkNotNull(monitor.waitForActivityWithTimeout(3_000)) { "Andromeda preview did not start" }
                 val shown = preview!!
                 await { shown.hasWindowFocus() }
                 runOnMainSync { check(hasSurface(shown.window.decorView)) { "Preview has no playback surface" } }

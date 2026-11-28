@@ -103,7 +103,7 @@ class InputActivity : Activity() {
     }
 
     private fun failed(error: RuntimeException? = null) {
-        Log.w("Plume", "HDMI input could not open", error)
+        Log.w("Andromeda", "HDMI input could not open", error)
         status.visibility = View.VISIBLE
         status.setText(R.string.input_failed)
         tv.keepScreenOn = false

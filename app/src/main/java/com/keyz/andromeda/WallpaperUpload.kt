@@ -53,7 +53,7 @@ internal class UploadServer(private val temp: File, private val imagesOnly: Bool
                 if (socket.isClosed) s.close()
                 s.use { handle(it) }
             } catch (e: Exception) {
-                android.util.Log.w("Plume", "upload request failed ($e)")
+                android.util.Log.w("Andromeda", "upload request failed ($e)")
             } finally {
                 client = null
                 temp.delete()
@@ -129,7 +129,7 @@ internal class UploadServer(private val temp: File, private val imagesOnly: Bool
         fun page(imagesOnly: Boolean) = """
             <!doctype html>
             <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-            <title>${if (imagesOnly) "Plume app picture" else "Plume wallpaper"}</title>
+            <title>${if (imagesOnly) "Andromeda app picture" else "Andromeda wallpaper"}</title>
             <style>
               body{font:17px system-ui,sans-serif;margin:0;padding:32px 20px;background:#f7f8fa;color:#111214}
               @media (prefers-color-scheme:dark){body{background:#09090b;color:#f5f5f7}}
