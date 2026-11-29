@@ -95,7 +95,7 @@
     <string name="tile_back">Tile background</string>
     <string name="tile_back_card">Card</string>
     <string name="tile_back_none">None</string>
-    <string name="help_tile_back">None removes the card behind each app, so the icons float on the wallpaper. A white outline shows the selected app.</string>
+    <string name="help_tile_back">None removes the card behind each app, so the icons float on the wallpaper. A glowing white ring shows the selected app.</string>
     <string name="row_fade">Fade far apps</string>
     <string name="help_row_fade">Apps further from the selected one fade out, so the row trails off at its ends.</string>
     <string name="help_row_size">Smaller apps fit more across the screen. Bigger apps fit fewer. Press Left or Right to try each size.</string>

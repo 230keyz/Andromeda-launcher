@@ -1961,19 +1961,23 @@ class MainActivity : Activity() {
     private var packCatalog = emptyList<PackPhoto>()
     private var packBusy = false
     /** When Built-in last asked GitHub for new photos; once a day is enough, and each check hashes every photo. */
-    private var packCheckedAt = 0L
     private var refreshPackPage: (() -> Unit)? = null
 
     private fun packDir() = File(filesDir, "wallpaper-pack")
 
-    /** Include local files even when GitHub is unavailable or no longer lists them. */
-    private fun packFiles() = (packCatalog.map { it.file } +
-        packDir().listFiles { f -> f.isFile && packFileName(f.name) }.orEmpty().map { it.name }).distinct().sorted()
+    /**
+     * The Andromeda Collection: only the wallpapers that ship inside the app (assets/andromeda-pack), once they
+     * are copied out. Plume's online pack is no longer offered or mixed in.
+     */
+    private fun packFiles(): List<String> {
+        val bundled = assets.list(BUNDLED_PACK).orEmpty().filter { packFileName(it) }.toSet()
+        return packDir().listFiles { f -> f.isFile && f.name in bundled }.orEmpty().map { it.name }.sorted()
+    }
 
     private fun packSize(photos: List<PackPhoto>) = String.format(java.util.Locale.ROOT, "%.1f MB", photos.sumOf { it.size } / 1_000_000.0)
 
     /** Refresh only on entry. Existing downloads update by content; new photos wait for OK. */
-    private fun pickBuiltIn(forDark: Boolean, focusOn: String? = null, refresh: Boolean = true) {
+    private fun pickBuiltIn(forDark: Boolean, focusOn: String? = null) {
         var active = true
         val current = currentWallpaper(forDark)
         val missing = packCatalog.filter { !File(packDir(), it.file).isFile }
@@ -1997,52 +2001,8 @@ class MainActivity : Activity() {
                 }
             }
         } + get), forDark, current, focusOn) { pickWallpaper(forDark, getString(R.string.built_in)) }
-        refreshPackPage = { if (wallPreview == null && photoPreview == null) pickBuiltIn(forDark, focusOn, false) }
+        refreshPackPage = { if (wallPreview == null && photoPreview == null) pickBuiltIn(forDark, focusOn) }
         pageExit = { active = false; refreshPackPage = null }
-        if (refresh && !packBusy && (packCheckedAt == 0L || SystemClock.elapsedRealtime() - packCheckedAt > 24 * 3600_000L)) {
-            packBusy = true
-            io.execute {
-                val changed = mutableSetOf<String>()
-                var updateFailed = false
-                val catalog = try {
-                    // shortcut: GitHub's directory API supports 1,000 entries; use the tree API for a larger pack.
-                    val entries = org.json.JSONArray(openStream("https://api.github.com/repos/$WALLPAPER_REPO/contents/wallpapers?ref=main").use { it.readBytes().decodeToString() })
-                    require(entries.length() < 1000)
-                    val photos = (0 until entries.length()).mapNotNull { i ->
-                        val entry = entries.getJSONObject(i)
-                        if (entry.optString("type") != "file" || !packFileName(entry.getString("name"))) null
-                        else PackPhoto(entry.getString("name"), entry.getLong("size"), entry.getString("sha"))
-                    }
-                    require(photos.map { it.file }.distinct().size == photos.size)
-                    val updates = photos.filter { File(packDir(), it.file).isFile && !it.current(packDir()) }
-                    if (updates.isNotEmpty()) ui.post { if (!isDestroyed) toast(getString(R.string.downloading_wallpapers, packSize(updates))) }
-                    for (photo in updates) {
-                        try {
-                            if (photo.download(packDir()) { openStream(PACK_URL + photo.file + "?v=" + photo.sha) }) changed += "pack:${photo.file}"
-                        } catch (e: Exception) {
-                            updateFailed = true
-                            android.util.Log.w("Andromeda", "wallpaper update: ${photo.file}", e)
-                        }
-                    }
-                    photos
-                } catch (e: Exception) {
-                    android.util.Log.w("Andromeda", "wallpaper catalogue", e)
-                    null
-                }
-                ui.post {
-                    packBusy = false
-                    if (isDestroyed) return@post
-                    if (catalog != null && !updateFailed) packCheckedAt = SystemClock.elapsedRealtime()
-                    val newCatalog = catalog != null && catalog != packCatalog
-                    if (catalog != null) packCatalog = catalog
-                    for (c in changed) { thumbCache.remove("$c|false"); thumbCache.remove("$c|true") }
-                    if (currentWallpaper() in changed) loadWallpaper()
-                    if (updateFailed || (catalog == null && packFiles().isEmpty())) toast(getString(R.string.wallpapers_failed), long = true)
-                    // Rebuild the grid only when it would look different; a rebuild blanks every picture for a moment.
-                    if (newCatalog || changed.isNotEmpty()) refreshPackPage?.invoke()
-                }
-            }
-        }
     }
 
     private fun downloadPack(photos: List<PackPhoto>, done: (Boolean) -> Unit) {
@@ -8185,13 +8145,15 @@ class MainActivity : Activity() {
     }
 
     private fun floatingStyle(v: View, radius: Int, lift: Float, rise: Boolean, onFocus: ((Boolean) -> Unit)?) {
-        val ring = GradientDrawable().apply {
-            cornerRadius = radius.toFloat()
-            setStroke(dp(3), Color.WHITE)
-        }
-        v.background = GradientDrawable().apply { cornerRadius = radius.toFloat() } // no fill: only rounds the corners
+        val ring = GlowRing(radius.toFloat(), dp(3).toFloat(), dp(12).toFloat())
+        // The glow reaches past the tile's edge, so the tile itself isn't clipped; its pictures are rounded instead.
+        v.background = null
         v.foreground = null
-        v.clipToOutline = true
+        v.clipToOutline = false
+        val round = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) = outline.setRoundRect(0, 0, view.width, view.height, radius.toFloat())
+        }
+        (v as? android.view.ViewGroup)?.let { g -> for (i in 0 until g.childCount) g.getChildAt(i).apply { outlineProvider = round; clipToOutline = true } }
         v.elevation = 0f
         v.isFocusable = true
         v.isClickable = true
@@ -8444,7 +8406,6 @@ class MainActivity : Activity() {
         const val CHOSEN = "✓"
         const val REPO = "230keyz/andromeda-launcher"
         /** Built-in wallpaper pack: still served from Plume's public repo until Andromeda hosts its own. */
-        const val WALLPAPER_REPO = "aradhyas8/Plume_Launcher"
         const val UPDATE_STATUS = "com.keyz.andromeda.UPDATE_STATUS"
         const val WRITE_EPG ="com.android.providers.tv.permission.WRITE_EPG_DATA"
         const val TV_SETTINGS = "com.android.tv.settings"
