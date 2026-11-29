@@ -13,7 +13,7 @@ class SettingsTransferTest {
             "wp_light" to "video:local.mp4", "order" to "com.netflix.ninja,hdmi:local/HW1,org.videolan.vlc",
             "row_hidden" to setOf("hdmi:local/HW1", "com.spotify.tv.android"), "geo_lat" to 20f,
         ))
-        assertEquals(setOf("theme", "row_name", "order", "row_hidden"), result.keys)
+        assertEquals(setOf("theme", "row_name", "order", "row_hidden", "wp_light"), result.keys)
         assertEquals("com.netflix.ninja,org.videolan.vlc", result["order"])
         assertEquals(setOf("com.spotify.tv.android"), result["row_hidden"])
     }
@@ -122,5 +122,17 @@ class SettingsTransferTest {
 
     @Test fun acceptsSeveralIconPacksInOrder() {
         assertEquals("com.a.pack,com.b.pack", SettingsTransfer.validate(mapOf("icon_pack" to "com.a.pack,com.b.pack"))["icon_pack"])
+    }
+
+    @Test fun keepsThemesAndBorrowedIcons() {
+        val result = SettingsTransfer.validate(mapOf("saved_themes" to "[{\"name\":\"Movie night\",\"values\":{}}]",
+            "icon_borrow" to listOf("tv.tiviate/tv.tiviate.Main=com.some.pack|tivimate")))
+        assertEquals(setOf("tv.tiviate/tv.tiviate.Main=com.some.pack|tivimate"), result["icon_borrow"])
+        assertTrue((result["saved_themes"] as String).contains("Movie night"))
+    }
+
+    @Test fun rejectsBrokenThemesAndBorrowedIcons() {
+        for (values in listOf(mapOf("saved_themes" to "{}"), mapOf("icon_borrow" to listOf("no-equals-sign"))))
+            assertThrows(IllegalArgumentException::class.java) { SettingsTransfer.validate(values) }
     }
 }

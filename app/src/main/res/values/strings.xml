@@ -154,7 +154,7 @@
     <string name="save_settings">Save backup</string>
     <string name="load_settings">Restore backup</string>
     <string name="help_backup">Save or restore your display and layout settings.</string>
-    <string name="help_settings_transfer">Transfer display, layout, clock, weather, and app order settings. Media, PIN, remote buttons, and system settings stay on this TV.</string>
+    <string name="help_settings_transfer">Save your look, wallpaper, saved themes, icon choices, app pictures, layout, clock, weather and app order to a file, and load them back. PIN, remote buttons and system settings stay on this TV.</string>
     <string name="settings_saved">Saved to:\n%1$s\n\nCopy this file off the TV before you uninstall Andromeda.</string>
     <string name="settings_load_warning">Load from:\n%1$s\n\nThis replaces supported settings. Missing settings return to their defaults. The PIN, media, and system settings stay unchanged.</string>
     <string name="settings_transfer_failed">Could not transfer settings. Check the file, its format, and available storage.</string>

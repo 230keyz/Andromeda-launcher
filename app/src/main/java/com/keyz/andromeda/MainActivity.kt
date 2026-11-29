@@ -7137,8 +7137,13 @@ class MainActivity : Activity() {
                 val file = SettingsTransfer.file(this)
                 val list = loadApps()
                 val extras = list.filter { it.extra }.map { it.pkg }.toSet()
-                if (load) SettingsTransfer.restore(prefs, SettingsTransfer.load(file), extras)
-                else SettingsTransfer.save(file, snapshot + mapOf("row_extras" to extras, "row_apps" to list.map { it.pkg }.toSet()))
+                if (load) {
+                    SettingsTransfer.restore(prefs, SettingsTransfer.load(file), extras)
+                    SettingsTransfer.loadPictures(this, file)
+                } else {
+                    SettingsTransfer.save(file, snapshot + mapOf("row_extras" to extras, "row_apps" to list.map { it.pkg }.toSet()))
+                    SettingsTransfer.savePictures(this, file)
+                }
                 file.path
             }
             ui.post {
