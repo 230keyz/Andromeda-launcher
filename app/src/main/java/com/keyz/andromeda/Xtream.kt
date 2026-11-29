@@ -15,9 +15,10 @@ import java.net.URLEncoder
 /**
  * The user's own IPTV playlists, read over the Xtream API of each provider they add once (from their phone, or typed:
  * the provider's link holds the server, username and password).
+ * They go into a settings backup only when the user switches that on ([inBackup]).
  * The Sports Hub searches its live channel names for a game's teams ("NFL 07: 1pm Giants at Colts"): IPTV apps keep
  * most of their channels to themselves, so the TV's guide alone rarely has them. The details stay in their own
- * preferences file on the TV, never in settings exports; the channel list is kept in the cache for six hours.
+ * preferences file on the TV; the channel list is kept in the cache for six hours.
  */
 internal object Xtream {
     /** One live channel: its [name], its playlist [group], and the address that plays it. */
@@ -71,6 +72,31 @@ internal object Xtream {
     }
 
     private fun file(ctx: Context) = File(ctx.cacheDir, "xtream-live.tsv")
+
+    /** Whether a settings backup carries the providers too (off unless they switch it on: it holds passwords). */
+    fun inBackup(ctx: Context) = prefs(ctx).getBoolean("in_backup", false)
+
+    fun setInBackup(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("in_backup", on).apply()
+
+    private fun backupFile(settings: File) = File(settings.parentFile, "sports-hub-playlists.json")
+
+    /** Next to a settings backup: the providers when [inBackup] is on; otherwise any old copy is removed. */
+    fun saveBackup(ctx: Context, settings: File) {
+        val f = backupFile(settings)
+        if (!inBackup(ctx) || !ready(ctx)) { f.delete(); return }
+        f.writeText(prefs(ctx).getString("providers", "[]").orEmpty())
+    }
+
+    /** Restoring a backup adds the providers saved with it (a new TV set up from it gets them without typing). */
+    fun loadBackup(ctx: Context, settings: File) {
+        val f = backupFile(settings).takeIf { it.isFile && it.length() in 1..262_144L } ?: return
+        val a = JSONArray(f.readText())
+        for (i in 0 until a.length()) a.optJSONObject(i)?.let {
+            val p = Provider(it.optString("server"), it.optString("user"), it.optString("pass"), it.optString("name"))
+            if (hubXtreamServer(p.server).substringAfter("://").isNotEmpty() && p.user.isNotEmpty() && p.pass.isNotEmpty()) add(ctx, p)
+        }
+        setInBackup(ctx, true)
+    }
 
     /** The kept channels, without asking (empty until [load] has run, or with no playlist). */
     fun known(): List<Stream> = kept.orEmpty()

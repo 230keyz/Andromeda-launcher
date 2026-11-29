@@ -533,6 +533,11 @@ class SportsHubActivity : Activity() {
             list.addView(v)
         }
         list.addView(row(getString(R.string.hub_xt_phone), "›") { push { phonePage() } })
+        list.addView(row(getString(R.string.hub_xt_backup), getString(if (Xtream.inBackup(this)) R.string.hub_on else R.string.hub_off)) {
+            Xtream.setInBackup(this, !Xtream.inBackup(this))
+            playlistPage(-2)
+        })
+        if (focus == -2) target = list.getChildAt(list.childCount - 1)
         target?.let { v -> list.post { v.requestFocus() } }
     }
 
