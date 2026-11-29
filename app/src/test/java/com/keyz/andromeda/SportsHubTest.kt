@@ -152,4 +152,10 @@ class SportsHubTest {
     @Test fun nflGamesAreInTheNflGroup() = assertEquals("NFL", hubGroup("football/nfl"))
     @Test fun collegeFootballGroup() = assertEquals("NCAA football", hubGroup("football/college-football"))
     @Test fun soccerHasNoGroup() = assertEquals(null, hubGroup("soccer/eng.1"))
+
+    // ---------- tabs ----------
+
+    @Test fun rightFromLiveIsToday() = assertEquals(1, hubNextTab(0, true, 5))
+    @Test fun leftFromTeamsIsToday() = assertEquals(1, hubNextTab(2, false, 5))
+    @Test fun tabsStopAtTheEnds() = assertEquals(listOf(0, 4), listOf(hubNextTab(0, false, 5), hubNextTab(4, true, 5)))
 }

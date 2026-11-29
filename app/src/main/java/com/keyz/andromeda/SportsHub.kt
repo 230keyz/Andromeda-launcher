@@ -406,3 +406,6 @@ internal fun hubGroup(leagueKey: String): String? = when (leagueKey) {
     "mma/ufc" -> "UFC"
     else -> null
 }
+
+/** The tab Left or Right goes to: the next one along, stopping at either end. */
+internal fun hubNextTab(at: Int, right: Boolean, count: Int): Int = (at + if (right) 1 else -1).coerceIn(0, count - 1)
