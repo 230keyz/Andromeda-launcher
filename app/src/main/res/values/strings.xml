@@ -379,6 +379,7 @@
     <string name="wallhaven_any_topic">Any topic</string>
     <string name="wallhaven_loading">Getting a picture from Wallhaven…</string>
     <string name="next_wallpaper">Next wallpaper</string>
+    <string name="no_next_wallpaper">This wallpaper has no next picture. Pick a group in Wallpaper to go through it.</string>
     <string name="pack_place">%1$d</string>
     <string name="icon_lookalike">Matching icons for apps the packs miss</string>
     <string name="borrow_icon">Use another app\'s icon</string>

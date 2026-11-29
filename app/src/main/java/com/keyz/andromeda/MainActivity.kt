@@ -5832,21 +5832,49 @@ class MainActivity : Activity() {
      * The top bar's Next wallpaper: a new picture for Wallhaven, the next photo of a folder, and otherwise the
      * next Andromeda Collection picture.
      */
+    /**
+     * The top bar's Next wallpaper: the next picture in the group on show now. A live wallpaper goes to the next scene
+     * in its own category (one that can play: streamed, or downloaded), your own videos and pictures go round your
+     * own, Wallhaven and the shows fetch a new one, a folder shuffles on, and the Collection goes to its next picture.
+     */
     private fun nextWallpaper() {
         val c = currentWallpaper()
+        fun show(next: String?, label: String? = null) {
+            if (next == null || next == c) return toast(getString(R.string.no_next_wallpaper))
+            setWallpaper(dark, next)
+            toast(label ?: wallpaperName(next))
+        }
+        fun <T> after(list: List<T>, current: T?): T? = if (list.isEmpty()) null else list[(list.indexOf(current) + 1) % list.size]
         when {
             c == Wallhaven.CHOICE -> {
                 toast(getString(R.string.wallhaven_loading))
                 Wallhaven.refresh(applicationContext, prefs, photoEvery(), force = true)
             }
+            c == ShowsWall.CHOICE -> { prefs.edit().putLong("wp_show_at", 0).apply(); refreshShows() }
             c.startsWith("folder:") -> nextPhoto()
-            else -> {
+            c.startsWith("video:") -> {
+                val file = c.removePrefix("video:")
+                val dir = wallpaperDir()
+                val scenes = videoScenes(this)
+                val scene = scenes.firstOrNull { it.file == file }
+                if (scene != null) {
+                    val group = scenes.filter { it.source == scene.source && it.category == scene.category }.sortedBy { it.name }
+                    val playable = group.filter { it == scene || streamVideos() || (dir != null && File(dir, it.file).exists()) }
+                    after(playable, scene)?.let { show("video:${it.file}", it.name) } ?: show(null)
+                } else {
+                    val own = dir?.listFiles { f -> f.extension.equals("mp4", true) && scenes.none { it.file == f.name } }
+                        ?.map { it.name }?.sorted().orEmpty()
+                    show(after(own, file)?.let { "video:$it" })
+                }
+            }
+            c.startsWith("pack:") -> {
                 val files = packFiles()
                 if (files.isEmpty()) return toast(getString(R.string.no_collection))
-                val next = "pack:" + files[(files.indexOf(c.removePrefix("pack:")) + 1) % files.size]
-                setWallpaper(dark, next)
-                toast(wallpaperName(next))
+                show("pack:" + after(files, c.removePrefix("pack:")))
             }
+            c == Bing.CHOICE || c.startsWith("plain:") || c.startsWith("photo:") -> show(null)
+            c.startsWith("file:") -> show(after(wallpaperChoices(dark).map { it.second }.filter { it.startsWith("file:") }, c)) // your own pictures
+            else -> show(null)
         }
     }
 
