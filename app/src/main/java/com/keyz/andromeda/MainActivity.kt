@@ -3350,6 +3350,16 @@ class MainActivity : Activity() {
                 alignRow()
                 renderSettings(R.string.row_height)
             },
+            R.string.tile_back to { d ->
+                prefs.edit().putString("tile_back", ROW_BACKS.keys.toList().step(tileBack(), d)).apply()
+                renderApps()
+                renderSettings(R.string.tile_back)
+            },
+            R.string.row_fade to { d ->
+                prefs.edit().putBoolean("row_fade", listOf(false, true).step(rowFade(), d)).apply()
+                renderApps()
+                renderSettings(R.string.row_fade)
+            },
             R.string.row_spacing to { d ->
                 prefs.edit().putString("row_gap", ROW_GAPS.keys.toList().step(rowGapName(), d)).apply()
                 renderApps()
@@ -3438,6 +3448,12 @@ class MainActivity : Activity() {
             },
             R.string.row_height to Triple(getString(R.string.row_height), getString(ROW_HEIGHTS.getValue(rowHeight()))) {
                 steps[R.string.row_height]!!(1)
+            },
+            R.string.tile_back to Triple(getString(R.string.tile_back), getString(ROW_BACKS.getValue(tileBack()))) {
+                steps[R.string.tile_back]!!(1)
+            },
+            R.string.row_fade to Triple(getString(R.string.row_fade), getString(if (rowFade()) R.string.on else R.string.off)) {
+                steps[R.string.row_fade]!!(1)
             },
             R.string.row_spacing to Triple(getString(R.string.row_spacing), getString(ROW_GAPS.getValue(rowGapName()).first)) {
                 steps[R.string.row_spacing]!!(1)
@@ -3597,7 +3613,7 @@ class MainActivity : Activity() {
             Triple(R.string.section_style, "${rows[R.string.theme]!!.second} · ${getString(glassName())}",
                 listOf(R.string.theme, R.string.glass, R.string.app_animations)),
             Triple(R.string.section_app_row, "${rows[R.string.apps_in_row]!!.second} · ${rows[R.string.row_position]!!.second}",
-                listOf(R.string.edit_apps_row, R.string.apps_in_row, R.string.sort_apps, R.string.icon_style, R.string.icon_pack, R.string.row_size, R.string.row_spacing, R.string.app_names, R.string.row_position, R.string.row_height)),
+                listOf(R.string.edit_apps_row, R.string.apps_in_row, R.string.sort_apps, R.string.icon_style, R.string.icon_pack, R.string.tile_back, R.string.row_fade, R.string.row_size, R.string.row_spacing, R.string.app_names, R.string.row_position, R.string.row_height)),
             // "When hidden" only means something once the row can hide.
             Triple(R.string.bottom_row, "${rowName()} · ${rows[R.string.show_row]!!.second}", listOfNotNull(R.string.show_row, R.string.apps_when_hidden.takeIf { rowShow() != "always" },
                 R.string.row_name, R.string.show_icons, R.string.cw_apps, R.string.cw_channels, R.string.cards_rows, R.string.restore_hidden)),
@@ -3647,6 +3663,8 @@ class MainActivity : Activity() {
                 R.string.row_position to ROW_ALIGN.values.map { getString(it.first) to null },
                 R.string.row_height to ROW_HEIGHTS.values.map { getString(it) to null },
                 R.string.row_spacing to ROW_GAPS.values.map { getString(it.first) to null },
+                R.string.tile_back to ROW_BACKS.values.map { getString(it) to null },
+                R.string.row_fade to listOf(R.string.off, R.string.on).map { getString(it) to null },
                 R.string.show_row to ROW_SHOW.values.map { getString(it) to null },
                 R.string.apps_when_hidden to listOf(R.string.stays_put, R.string.moves_down).map { getString(it) to null },
                 R.string.show_icons to listOf(R.string.monochrome, R.string.colour).map { getString(it) to null },
@@ -4939,6 +4957,26 @@ class MainActivity : Activity() {
 
     private fun rowGap() = dp(ROW_GAPS.getValue(rowGapName()).second)
 
+    /** "card" or "none": what sits behind the apps row's tiles. */
+    private fun tileBack() = prefs.getString("tile_back", "card")!!.takeIf { it in ROW_BACKS } ?: "card"
+
+    /** Apps further from the selected one fade out, so the row trails off at its ends. */
+    private fun rowFade() = prefs.getBoolean("row_fade", false)
+
+    /** True while renderApps builds the row's tiles: [style] then leaves out the card when Tile background is None. */
+    private var buildingRow = false
+
+    private fun floatingTiles() = buildingRow && tileBack() == "none"
+
+    /** Fades each row tile by its distance from [at], the selected one: 1, then 0.7, 0.45, 0.3 and no lower. */
+    private fun fadeRow(at: Int) {
+        for (i in 0 until appRow.childCount) {
+            val far = kotlin.math.abs(i - at)
+            val a = if (at < 0 || !rowFade()) 1f else when (far) { 0 -> 1f; 1 -> 0.7f; 2 -> 0.45f; else -> 0.3f }
+            appRow.getChildAt(i).animate().alpha(a).setDuration(160).start()
+        }
+    }
+
     private fun renderApps() {
         val focusedTag = currentFocus?.tag
         // Rebuilds can happen in the background (an app or HDMI device added); only take focus if the row had it.
@@ -4957,7 +4995,9 @@ class MainActivity : Activity() {
         }
         appRow.removeAllViews()
         val hidden = rowHiddenSet()
-        val tiles = sortedApps().filter { inRow(it.pkg, hidden, it.extra) }.map { appTile(it, labeled = false) }
+        buildingRow = true
+        val tiles = try { sortedApps().filter { inRow(it.pkg, hidden, it.extra) }.map { appTile(it, labeled = false) } }
+            finally { buildingRow = false }
         if (tiles.isEmpty()) return showNames()
         tiles.forEachIndexed { i, t ->
             t.id = View.generateViewId()
@@ -4967,6 +5007,7 @@ class MainActivity : Activity() {
                 own.onFocusChange(v, focused)
                 if (focused) lastApp = v
                 showRowLabel(v, focused)
+                if (rowFade()) ui.post { fadeRow(if (currentFocus?.parent === appRow) appRow.indexOfChild(currentFocus) else -1) }
             }
         }
         showNames()
@@ -5093,11 +5134,11 @@ class MainActivity : Activity() {
             logo != null -> tile(name.takeIf { !logo.second }, getDrawable(logo.first)!!, true, a.pkg,
                 wordmarkInset = if (!logo.second) null else if (labeled) dp(28) else (dp(14) * rowScale()).toInt(),
                 tint = if (onColour && BRAND_COLOURS[a.pkg] != null) Color.WHITE else BRAND_COLOURS[a.pkg]?.takeIf { colour }) { launch(a) }
-                .also { if (onColour) BRAND_COLOURS[a.pkg]?.let { c -> it.backgroundTintList = ColorStateList.valueOf(deepen(c)) } }
+                .also { if (onColour && !floatingTiles()) BRAND_COLOURS[a.pkg]?.let { c -> it.backgroundTintList = ColorStateList.valueOf(deepen(c)) } }
             else -> cachedGlyph(a)?.let { g ->
                 val accent = cachedAccent(a)
                 tile(name, g, true, a.pkg, tint = if (onColour && accent != null) Color.WHITE else if (colour) accent else null) { launch(a) }
-                    .also { if (onColour && accent != null) it.backgroundTintList = ColorStateList.valueOf(deepen(accent)) }
+                    .also { if (onColour && accent != null && !floatingTiles()) it.backgroundTintList = ColorStateList.valueOf(deepen(accent)) }
             }
                 ?: if (colour || onColour) tile(name, a.icon.constantState?.newDrawable(resources) ?: a.icon, false, a.pkg) { launch(a) }
                 // A copy: greying the shared icon itself would keep it grey after switching to colour.
@@ -8111,6 +8152,8 @@ class MainActivity : Activity() {
             cornerRadius = radius.toFloat()
             setDither(true)
         }
+        // Tile background None: no card and no glass; a white ring marks the selected tile.
+        if (floatingTiles()) return floatingStyle(v, radius, lift, rise, onFocus)
         val sheenColors = intArrayOf(0x40FFFFFF, 0x00FFFFFF)
         val sheenLayer = Baked("sheen $radius", gradient(sheenColors)).apply { alpha = 0 }
         val rest = if (card) Baked("card $radius ${cardRest.contentToString()}", gradient(cardRest)) else null
@@ -8136,6 +8179,29 @@ class MainActivity : Activity() {
                 .scaleX(grow).scaleY(grow)
                 .translationY(if (focused && rise) -maxOf(v.height * 0.06f, dp(4).toFloat()) else 0f)
                 .translationZ(if (focused) dp(14).toFloat() else 0f)
+                .setDuration(160).setInterpolator(DECELERATE).start()
+            onFocus?.invoke(focused)
+        }
+    }
+
+    private fun floatingStyle(v: View, radius: Int, lift: Float, rise: Boolean, onFocus: ((Boolean) -> Unit)?) {
+        val ring = GradientDrawable().apply {
+            cornerRadius = radius.toFloat()
+            setStroke(dp(3), Color.WHITE)
+        }
+        v.background = GradientDrawable().apply { cornerRadius = radius.toFloat() } // no fill: only rounds the corners
+        v.foreground = null
+        v.clipToOutline = true
+        v.elevation = 0f
+        v.isFocusable = true
+        v.isClickable = true
+        v.setOnLongClickListener { if (!holdFired) fireHold(v); true }
+        v.setOnFocusChangeListener { _, focused ->
+            v.foreground = if (focused) ring else null
+            val grow = if (focused && v.width > 0) minOf(lift, 1 + rowGap() * 1.2f / v.width) else 1f
+            v.animate()
+                .scaleX(grow).scaleY(grow)
+                .translationY(if (focused && rise) -maxOf(v.height * 0.06f, dp(4).toFloat()) else 0f)
                 .setDuration(160).setInterpolator(DECELERATE).start()
             onFocus?.invoke(focused)
         }
@@ -8266,13 +8332,15 @@ class MainActivity : Activity() {
         const val WALLPAPER_CARD = -2
         val WALLPAPER_KEYS = setOf(R.string.wallpaper, R.string.folder_photo_changes, R.string.wp_sources)
         /** Rows whose choices are drawn as pictures (see OptionArt). */
-        val ROW_ART = mapOf(R.string.row_size to "size", R.string.row_position to "position", R.string.row_height to "height", R.string.row_spacing to "spacing")
+        val ROW_ART = mapOf(R.string.row_size to "size", R.string.row_position to "position", R.string.row_height to "height", R.string.row_spacing to "spacing",
+            R.string.tile_back to "back", R.string.row_fade to "fade")
         val ROW_ICONS = mapOf(
             R.string.theme to R.drawable.ms_contrast, R.string.glass to R.drawable.ms_blur_on, R.string.app_animations to R.drawable.ms_open_in_full,
             R.string.edit_apps_row to R.drawable.ms_swap_horiz, R.string.apps_in_row to R.drawable.ms_checklist, R.string.sort_apps to R.drawable.ms_sort,
             R.string.icon_style to R.drawable.ms_apps, R.string.icon_pack to R.drawable.ms_apps, R.string.row_size to R.drawable.ms_format_size, R.string.app_names to R.drawable.ms_label,
             R.string.row_position to R.drawable.ms_format_align_left,
             R.string.row_height to R.drawable.ms_vertical_align_bottom, R.string.row_spacing to R.drawable.ms_view_carousel,
+            R.string.tile_back to R.drawable.ms_blur_on, R.string.row_fade to R.drawable.ms_filter_list,
             R.string.show_row to R.drawable.ms_visibility, R.string.apps_when_hidden to R.drawable.ms_vertical_align_bottom, R.string.row_name to R.drawable.ms_edit,
             R.string.show_icons to R.drawable.ms_badge, R.string.cw_apps to R.drawable.ms_widgets, R.string.cw_channels to R.drawable.ms_podcasts,
             R.string.restore_hidden to R.drawable.ms_visibility_off,
@@ -8299,7 +8367,7 @@ class MainActivity : Activity() {
         val ROW_HELP = mapOf(
             R.string.section_style to R.string.help_style, R.string.section_clock_weather to R.string.help_clock_weather,
             R.string.theme to R.string.help_theme, R.string.glass to R.string.help_glass, R.string.app_animations to R.string.help_app_animations,
-            R.string.app_names to R.string.help_app_names, R.string.row_position to R.string.help_row_position, R.string.row_height to R.string.help_row_height, R.string.row_spacing to R.string.help_row_spacing, R.string.show_row to R.string.help_show_row,
+            R.string.app_names to R.string.help_app_names, R.string.row_position to R.string.help_row_position, R.string.row_height to R.string.help_row_height, R.string.row_spacing to R.string.help_row_spacing, R.string.tile_back to R.string.help_tile_back, R.string.row_fade to R.string.help_row_fade, R.string.show_row to R.string.help_show_row,
             R.string.clock_style to R.string.help_clock_style, R.string.clock_size to R.string.help_clock_size, R.string.weather to R.string.help_weather, R.string.weather_units to R.string.help_units, R.string.screensaver to R.string.help_screensaver_pick,
             R.string.test_screensaver to R.string.help_preview, R.string.folder_photo_changes to R.string.help_photo_every,
             R.string.section_app_row to R.string.help_apps_row, R.string.bottom_row to R.string.help_shows_row,
@@ -8385,6 +8453,8 @@ class MainActivity : Activity() {
         /** "Size" setting -> its name, and how many tiles fit across. 8 and 4 keep the columns over the four cards. */
         val ROW_SIZES = linkedMapOf("smallest" to (R.string.size_smallest to 12), "small" to (R.string.size_small to 10),
             "standard" to (R.string.size_standard to 8), "large" to (R.string.size_large to 6), "largest" to (R.string.size_largest to 4))
+        /** What sits behind each apps-row tile: a card, or nothing (the icon floats on the wallpaper, ringed when selected). */
+        val ROW_BACKS = linkedMapOf("card" to R.string.tile_back_card, "none" to R.string.tile_back_none)
         /** Where the apps row sits between the top bar and the bottom of the screen. */
         val ROW_HEIGHTS = linkedMapOf("top" to R.string.height_top, "middle" to R.string.height_middle, "bottom" to R.string.height_bottom)
         /** Space between the apps row's tiles: its name, and the gap in dp. */
