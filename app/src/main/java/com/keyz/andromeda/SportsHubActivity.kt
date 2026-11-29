@@ -167,6 +167,17 @@ class SportsHubActivity : Activity() {
             if (e.action == KeyEvent.ACTION_UP && !e.isCanceled) back()
             return true
         }
+        // Left and Right on the tabs go one tab at a time. Android's own search could jump a tab, and drawing a page
+        // can take long enough that a short press repeats; a held key's repeats are dropped for the same reason.
+        if (e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            val at = tabs.indexOf(currentFocus)
+            if (at >= 0) {
+                if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
+                    tabs.getOrNull(hubNextTab(at, e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT, tabs.size))?.requestFocus()
+                }
+                return true
+            }
+        }
         // Up from the first row goes back to the tabs, to the tab on show.
         if (e.action == KeyEvent.ACTION_DOWN && e.keyCode == KeyEvent.KEYCODE_DPAD_UP) {
             val f = currentFocus

@@ -25,6 +25,7 @@ Put changes that are not released under `## Unreleased`. Rename that heading to 
 - **Channels found on this TV** in the hub's Settings shows which apps share their channels.
 - **My channels** in the hub's Settings: tick the channels your IPTV playlist has. Each game then says which one to look for, or that it's not on yours. Each unticked channel says **Press OK to tick**, so the page explains itself.
 - **Every IPTV app on every game.** A game now has a **Watch on** row for each IPTV app on the TV (TiviMate, TubPlayer, Channelbox...), each saying which channel to look for. Pick them in the hub's Settings › **Watch apps on every game**. Each also points to the league's group in your playlist, like **Look for FOX, or in the NFL group**.
+- The Sports Hub's tabs go one at a time with the remote: **Today** is no longer skipped.
 - The Sports Hub is a solid screen now: the home clock and apps no longer show through it.
 
 ## 1.0.0
