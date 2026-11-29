@@ -13,6 +13,14 @@ class ScreensaverTimingTest {
         assertFalse(settings.containsKey("contextual_screen_off_timeout"))
     }
 
+    @Test fun shortDelaysAreOffered() {
+        val settings = mutableMapOf<String, String?>()
+        for (minutes in listOf(1, 2, 3)) {
+            saveScreensaverDelay(minutes, false, settings::get) { key, value -> settings[key] = value; true }
+            assertEquals((minutes * 60_000).toString(), settings["screen_off_timeout"])
+        }
+    }
+
     @Test fun fireTimeoutUpdatesBothClocksAndNeverKeepsThem() {
         val settings = mutableMapOf<String, String?>()
         val write = { key: String, value: String? -> settings[key] = value; true }

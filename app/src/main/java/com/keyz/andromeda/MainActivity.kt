@@ -6846,10 +6846,24 @@ class MainActivity : Activity() {
     private fun startScreensaver() {
         if (galleryOn()) return startActivity(Intent(this, GalleryPreview::class.java))
         try {
-            startActivity(Intent(Intent.ACTION_MAIN).setClassName("com.android.systemui", "com.android.systemui.Somnambulator"))
+            return startActivity(Intent(Intent.ACTION_MAIN).setClassName("com.android.systemui", "com.android.systemui.Somnambulator"))
         } catch (e: Exception) {
-            toast(getString(R.string.cant_dream))
         }
+        // Many Google TV builds dropped that entry point. Next best: open the screensaver's own app (Aerial Views has
+        // its own preview there), and failing that, the TV's screensaver settings.
+        val pkg = ComponentName.unflattenFromString(currentScreensaver())?.packageName
+        val app = pkg?.takeIf { it != packageName }?.let {
+            packageManager.getLeanbackLaunchIntentForPackage(it) ?: packageManager.getLaunchIntentForPackage(it)
+        }
+        if (app != null) {
+            try {
+                toast(getString(R.string.cant_dream_open_app, screensaverName()), long = true, system = true)
+                return startActivity(app)
+            } catch (e: Exception) {
+            }
+        }
+        toast(getString(R.string.cant_dream), long = true, system = true)
+        openScreensaverSettings()
     }
 
     // ---------- updates (GitHub releases) ----------

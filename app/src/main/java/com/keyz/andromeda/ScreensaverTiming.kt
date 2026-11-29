@@ -1,6 +1,6 @@
 package com.keyz.andromeda
 
-internal val SCREENSAVER_DELAYS = listOf(0, 5, 10, 15, 30, 60)
+internal val SCREENSAVER_DELAYS = listOf(0, 1, 2, 3, 5, 10, 15, 30, 60)
 
 /** Save the system timeout, plus Fire OS's timeout, without leaving a partial change. Zero means Never. */
 internal fun saveScreensaverDelay(minutes: Int, fireTv: Boolean,
