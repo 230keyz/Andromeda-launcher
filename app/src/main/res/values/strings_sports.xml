@@ -92,7 +92,6 @@
     <string name="hub_xt_remove_again">Press OK again to remove</string>
     <string name="hub_xt_done">Done</string>
     <string name="hub_xt_no_wifi">Connect the TV to Wi-Fi or Ethernet first: the phone reaches it over your home network.</string>
-    <string name="hub_playlist_about">Add each IPTV provider once: its server address, username and password, the same ones your IPTV apps use. The hub searches all of them together for each game\'s channels. They stay on this TV, and go into a settings backup only if you switch on Include in settings backup, so a new box set up from that backup gets them too.</string>
+    <string name="hub_playlist_about">Add each IPTV provider once: its server address, username and password, the same ones your IPTV apps use. The hub searches all of them together for each game\'s channels. A settings backup carries them, so a new box restored from it has them too.</string>
     <string name="hub_xt_scan">Scan this with your phone\'s camera. On the page that opens, fill in the server address, username, password and a name if you like, then send it. You can add more providers from the same page, one at a time. Phone and TV need the same Wi-Fi.</string>
-    <string name="hub_xt_backup">Include in settings backup</string>
 </resources>
