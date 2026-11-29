@@ -519,6 +519,7 @@ class MainActivity : Activity() {
             R.id.timerButton to { isl.menu(findViewById(R.id.timerButton)) },
             R.id.recentsButton to { openAllApps(recent = true) },
             R.id.screensaverButton to { startScreensaver() },
+            R.id.memoryButton to { freeUpMemory() },
             R.id.wallpaperButton to { nextWallpaper() },
         )) findViewById<ImageView>(id).apply {
             setColorFilter(fg)
@@ -3723,6 +3724,8 @@ class MainActivity : Activity() {
             listOf(R.string.section_style, R.string.section_app_row, R.string.section_clock_weather, R.string.isl_section, R.string.section_screensaver).map(sectionRow) +
             group(R.string.group_tv) +
             sectionRow(R.string.section_remote_home) +
+            Triple(R.string.free_memory, page(getString(R.string.free_memory)) { freeUpMemory() },
+                RowStyle(R.drawable.ms_memory, help = getString(R.string.help_free_memory))) +
             Triple(R.string.lock_layout, rows[R.string.lock_layout]!!, RowStyle(R.drawable.ms_lock, help = getString(R.string.lock_note))) +
             Triple(R.string.backup, page(getString(R.string.backup), "›") { showBackup() },
                 RowStyle(R.drawable.ms_folder, help = getString(R.string.help_backup))) +
@@ -3844,6 +3847,57 @@ class MainActivity : Activity() {
                 setupDialog?.dismiss()
                 if (settingsScrim.visibility == View.VISIBLE) renderSettings(R.string.isl_access)
             })
+    }
+
+    // ---------- Free up memory ----------
+    // Closes the apps still running in the background (see FreeMemory): each one is force-stopped over the TV's own
+    // ADB, the way Termux's "adb shell am force-stop" does. With ADB off, the popup says how to turn it on.
+
+    private var freeSocket: Socket? = null
+
+    internal fun freeUpMemory() {
+        val playing = try {
+            isl.mediaSessions.getActiveSessions(isl.mediaAccess).filter {
+                it.playbackState?.state.let { s -> s == android.media.session.PlaybackState.STATE_PLAYING || s == android.media.session.PlaybackState.STATE_BUFFERING }
+            }.map { it.packageName }
+        } catch (e: SecurityException) { emptyList() } // no notification access: nothing known to be playing
+        val targets = FreeMemory.targets(apps.map { it.pkg }.filter { !it.startsWith(HDMI) }, FreeMemory.keep(this) + playing)
+        val before = FreeMemory.available(this)
+        val adbOn = Settings.Global.getInt(contentResolver, Settings.Global.ADB_ENABLED, 0) == 1
+        if (!adbOn) return homePopup(0, getString(R.string.free_memory), getString(R.string.free_memory_adb), null,
+            getString(R.string.isl_adb_dev) to { setupDialog?.dismiss(); openSettings(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS) },
+            getString(R.string.done) to { setupDialog?.dismiss() })
+        if (targets.isEmpty()) return freedPopup(emptyList(), before)
+        freeSocket?.let { runCatching { it.close() } }
+        homePopup(0, getString(R.string.free_memory), getString(R.string.free_memory_wait), null,
+            getString(android.R.string.cancel) to { freeSocket?.let { runCatching { it.close() } }; freeSocket = null; setupDialog?.dismiss() })
+        val dialog = setupDialog!!
+        val socket = Socket()
+        freeSocket = socket
+        val app = applicationContext
+        Thread({
+            val closed = try {
+                socket.use { FreeMemory.closed(LocalAdb.shell(it, FreeMemory.command(targets), cueAdbEndpoint, FreeMemory.adbKey(app), wait = 60_000)) }
+            } catch (e: java.io.IOException) { null // ADB refused, not allowed, or cancelled
+            } catch (e: java.security.GeneralSecurityException) { null }
+            if (closed != null) Thread.sleep(800) // Android takes a moment to count the memory as free
+            ui.post {
+                if (freeSocket !== socket || !dialog.isShowing || isDestroyed) return@post
+                freeSocket = null
+                if (closed == null) homePopup(0, getString(R.string.free_memory), getString(R.string.free_memory_adb_failed), null,
+                    getString(R.string.done) to { setupDialog?.dismiss() })
+                else freedPopup(closed, before)
+            }
+        }, "free-memory").start()
+    }
+
+    private fun freedPopup(closed: List<String>, before: Long) {
+        val names = closed.map { appLabel(this, it) ?: it }
+        val what = if (names.isEmpty()) getString(R.string.free_memory_none)
+            else resources.getQuantityString(R.plurals.free_memory_closed, names.size, names.size, names.joinToString(", "))
+        val amount = getString(R.string.free_memory_amount, android.text.format.Formatter.formatShortFileSize(this, before),
+            android.text.format.Formatter.formatShortFileSize(this, FreeMemory.available(this)))
+        homePopup(0, getString(R.string.free_memory), "$what\n\n$amount", null, getString(R.string.done) to { setupDialog?.dismiss() })
     }
 
     /** Timer and stopwatch. Starting one closes the panel, so it shows on Cue at once. */
@@ -5820,14 +5874,14 @@ class MainActivity : Activity() {
     /** The bar's icons in their default order, with the key each is saved under. */
     private val TOP_KEYS = linkedMapOf(R.id.wifi to "wifi", R.id.sourcesButton to "sources", R.id.allAppsButton to "apps",
         R.id.sportsButton to "sports", R.id.systemSettings to "system", R.id.launcherSettings to "plume", R.id.wallpaperButton to "wallpaper", R.id.timerButton to "timer", R.id.powerButton to "power",
-        R.id.recentsButton to "recents", R.id.screensaverButton to "screensaver")
+        R.id.recentsButton to "recents", R.id.screensaverButton to "screensaver", R.id.memoryButton to "memory")
 
     /** The icons the bar shows, in order: the saved list, or all of them. Plume settings is always on it. */
     private fun topOrder(): List<Int> {
         val all = TOP_KEYS.values.toList()
         addSportsOnce()
-        // Power, Recent apps and Screensaver are not on the bar until someone adds them.
-        return keys(TopBar.parse(prefs.getString("top_bar", null), all, all - setOf("power", "recents", "screensaver"), "plume"))
+        // Power, Recent apps, Screensaver and Free up memory are not on the bar until someone adds them.
+        return keys(TopBar.parse(prefs.getString("top_bar", null), all, all - setOf("power", "recents", "screensaver", "memory"), "plume"))
     }
 
     /**

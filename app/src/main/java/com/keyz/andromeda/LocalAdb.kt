@@ -7,6 +7,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder.LITTLE_ENDIAN
+import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.interfaces.RSAPublicKey
 import java.util.Base64
@@ -23,14 +24,18 @@ internal object LocalAdb {
     private const val MAX_DATA = 4096
     private val sha1DigestInfo = byteArrayOf(0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14)
 
-    /** Runs one [command] in the TV's own shell, after the TV asks the user to allow debugging. */
-    fun shell(socket: Socket, command: String, endpoint: InetSocketAddress) {
+    /**
+     * Runs one [command] in the TV's own shell, after the TV asks the user to allow debugging, and gives back what it
+     * printed. [key]: a key kept between runs, so "Always allow" on the TV covers the next run too; without one, a new
+     * key is made for this connection only. [wait]: how long the command may stay quiet.
+     */
+    fun shell(socket: Socket, command: String, endpoint: InetSocketAddress, key: KeyPair? = null, wait: Int = 5_000): String {
         // ponytail: only legacy port 5555; add TLS pairing when the pairing code can stay off the LAN.
         socket.connect(endpoint, 2_000)
-        shellOnConnectedSocket(socket, command)
+        return shellOnConnectedSocket(socket, command, key, wait)
     }
 
-    internal fun shellOnConnectedSocket(socket: Socket, command: String) {
+    internal fun shellOnConnectedSocket(socket: Socket, command: String, kept: KeyPair? = null, wait: Int = 5_000): String {
         val input = DataInputStream(socket.getInputStream())
         val output = socket.getOutputStream()
         fun send(command: Int, arg0: Int, arg1: Int, data: ByteArray = byteArrayOf()) {
@@ -59,7 +64,7 @@ internal object LocalAdb {
         if (reply.command == AUTH) {
             val token = authToken(reply)
             // The permission survives disconnect. An ephemeral key avoids leaving a reusable private key on the TV.
-            val key = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+            val key = kept ?: KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
             val signature = Cipher.getInstance("RSA/ECB/PKCS1Padding").apply { init(Cipher.ENCRYPT_MODE, key.private) }
             send(AUTH, 2, 0, signature.doFinal(sha1DigestInfo + token))
             reply = read()
@@ -73,18 +78,22 @@ internal object LocalAdb {
         }
         if (reply.command != CNXN) throw IOException("Local ADB authorization failed")
 
-        socket.soTimeout = 5_000
+        socket.soTimeout = wait
         send(OPEN, 1, 0, "shell:$command\u0000".toByteArray())
         val opened = read()
         if (opened.command != OKAY || opened.arg1 != 1 || opened.arg0 == 0) throw IOException("ADB shell refused")
+        val printed = StringBuilder()
         repeat(16) {
             val packet = read()
             if (packet.arg0 != opened.arg0 || packet.arg1 != 1) throw IOException("Invalid ADB stream")
             when (packet.command) {
-                WRTE -> send(OKAY, 1, opened.arg0)
+                WRTE -> {
+                    printed.append(packet.data.decodeToString())
+                    send(OKAY, 1, opened.arg0)
+                }
                 CLSE -> {
                     send(CLSE, 1, opened.arg0)
-                    return // The caller checks Android's actual permission state.
+                    return printed.toString() // Callers that grant access check Android's actual permission state.
                 }
                 else -> throw IOException("Invalid ADB stream command")
             }

@@ -222,6 +222,17 @@
                 android:padding="8dp"
                 android:src="@drawable/ms_bedtime"
                 android:visibility="gone" />
+            <!-- Free up memory: closes the apps running in the background. Hidden until it is added from the top bar's menu. -->
+            <ImageView
+                android:id="@+id/memoryButton"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="8dp"
+                android:contentDescription="@string/free_memory"
+                android:focusable="true"
+                android:padding="8dp"
+                android:src="@drawable/ms_memory"
+                android:visibility="gone" />
 
             <!-- Next wallpaper: the next Andromeda Collection picture, or a new online one. -->
             <ImageView
