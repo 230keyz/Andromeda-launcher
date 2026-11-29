@@ -221,7 +221,7 @@
                 android:contentDescription="@string/next_wallpaper"
                 android:focusable="true"
                 android:padding="8dp"
-                android:src="@drawable/ms_wallpaper" />
+                android:src="@drawable/ic_next_wallpaper" />
 
             <!-- Top icons: Centre gives this the same weight as the clock's column, so the icons sit mid-screen. -->
             <View
