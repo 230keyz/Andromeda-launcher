@@ -8,7 +8,7 @@ import android.graphics.RectF
 import android.graphics.drawable.Drawable
 
 /**
- * A small picture of a settings choice, drawn in the panel's [ink]: the apps row at each Size ("size", 8, 6 or 4 tiles
+ * A small picture of a settings choice, drawn in the panel's [ink]: the apps row at each Size ("size", 12, 10, 8, 6 or 4 tiles
  * across) or at each Position ("position", left, centre or right). The picked one ([on]) gets a stronger frame, stronger still while its row has [focused].
  */
 internal class OptionArt(private val kind: String, private val index: Int, private val density: Float) : Drawable() {
@@ -33,7 +33,7 @@ internal class OptionArt(private val kind: String, private val index: Int, priva
         val tile = ink(if (on) .85f else .45f)
         when (kind) {
             "size" -> {
-                val n = intArrayOf(8, 6, 4)[index]
+                val n = intArrayOf(12, 10, 8, 6, 4)[index]
                 val m = b.width() * 0.1f
                 val gap = b.width() * 0.025f
                 val w = (b.width() - 2 * m - (n - 1) * gap) / n
@@ -52,6 +52,28 @@ internal class OptionArt(private val kind: String, private val index: Int, priva
                 val top = b.centerY() - h / 2
                 paint.color = tile
                 for (i in 0 until 3) c.drawRoundRect(left + i * (w + gap), top, left + i * (w + gap) + w, top + h, h * .18f, h * .18f, paint)
+            }
+            "height" -> { // the row near the top, in the middle, or at the bottom
+                val n = 5
+                val m = b.width() * 0.1f
+                val gap = b.width() * 0.03f
+                val w = (b.width() - 2 * m - (n - 1) * gap) / n
+                val h = b.height() * 0.22f
+                val v = b.height() * 0.14f
+                val top = when (index) { 0 -> b.top + v; 1 -> b.centerY() - h / 2; else -> b.bottom - v - h }
+                paint.color = tile
+                for (i in 0 until n) c.drawRoundRect(b.left + m + i * (w + gap), top, b.left + m + i * (w + gap) + w, top + h, h * .18f, h * .18f, paint)
+            }
+            "spacing" -> { // the same four tiles, tight, normal or roomy
+                val n = 4
+                val gap = b.width() * floatArrayOf(0.01f, 0.04f, 0.08f)[index]
+                val w = b.width() * 0.13f
+                val group = n * w + (n - 1) * gap
+                val left = b.centerX() - group / 2
+                val h = w * 0.75f
+                val top = b.centerY() - h / 2
+                paint.color = tile
+                for (i in 0 until n) c.drawRoundRect(left + i * (w + gap), top, left + i * (w + gap) + w, top + h, h * .18f, h * .18f, paint)
             }
         }
     }
