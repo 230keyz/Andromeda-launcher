@@ -200,6 +200,7 @@
     <string name="choose_gallery_hint">Choose \"Gallery\" as the screensaver here</string>
     <string name="paintings_failed">Couldn\'t download the paintings. Check the connection and try again.</string>
     <string name="cant_dream">This TV can\'t start the screensaver on demand</string>
+    <string name="cant_dream_open_app">This TV can\'t preview screensavers directly. Opening %1$s so you can use its own preview.</string>
     <string name="update_check_failed">Couldn\'t check for updates. Check the connection.</string>
     <string name="up_to_date_toast">Andromeda is up to date</string>
     <string name="allow_installs">Turn on Andromeda in the next list, then press Updates again</string>
