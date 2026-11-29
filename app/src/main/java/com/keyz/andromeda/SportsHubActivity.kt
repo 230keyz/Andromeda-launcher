@@ -362,6 +362,7 @@ class SportsHubActivity : Activity() {
         clear()
         val now = System.currentTimeMillis()
         var target: View? = null
+        var firstChannel: View? = null
         teams.sortedBy { it.name.lowercase(Locale.getDefault()) }.forEach { team ->
             val key = "${team.sport}/${team.league}/${team.teamId}"
             val games = hubTeamGames(l.games, team.teamId, now, league = "${team.sport}/${team.league}")
@@ -384,11 +385,21 @@ class SportsHubActivity : Activity() {
             list.addView(v)
             if (open) {
                 if (games.isEmpty()) list.addView(note(getString(if (l.failed) R.string.hub_offline_long else R.string.hub_team_none)))
-                games.forEach { list.addView(gameRow(it).apply { setPadding(paddingLeft + dp(32), paddingTop, paddingRight, paddingBottom) }) }
+                games.forEach { g ->
+                    list.addView(gameRow(g).apply { setPadding(paddingLeft + dp(32), paddingTop, paddingRight, paddingBottom) })
+                    // The game's own channels in every app that shares them, right under it: OK plays one.
+                    gameChannels(g).forEach { ch ->
+                        val c = row(ch.name, "${appName(ch.pkg) ?: ch.pkg}  ▶", icon = resolve(ch.pkg)) { start(ch.intent) }
+                        c.setPadding(c.paddingLeft + dp(64), c.paddingTop, c.paddingRight, c.paddingBottom)
+                        // Opening a team puts the cursor on its first channel, ready to play.
+                        if (key == focusKey && firstChannel == null) firstChannel = c
+                        list.addView(c)
+                    }
+                }
             }
         }
         list.addView(row(getString(R.string.hub_change_teams), "›") { push { sportsPage() } })
-        target?.let { v -> list.post { v.requestFocus() } }
+        ((if (focusKey != null && focusKey in openTeams) firstChannel else null) ?: target)?.let { v -> list.post { v.requestFocus() } }
     }
 
     private fun leaguesPage() {

@@ -27,6 +27,7 @@ Put changes that are not released under `## Unreleased`. Rename that heading to 
 - **Every IPTV app on every game.** A game now has a **Watch on** row for each IPTV app on the TV (TiviMate, TubPlayer, Channelbox...), each saying which channel to look for. Pick them in the hub's Settings › **Watch apps on every game**. Each also points to the league's group in your playlist, like **Look for FOX, or in the NFL group**.
 - The Sports Hub's tabs go one at a time with the remote: **Today** is no longer skipped.
 - Each game in the Sports Hub shows the playlist group to look in, like **FOX · CBS · NFL group**, on its row and at the top of its page.
+- **Channels under your team.** Press OK on a team in My teams and its game's channels open right under it, from every app that shares them, with the cursor on the first. One more OK plays it; no long press.
 - My teams shows every team's logo, even in its off-season (the Yankees and the Mets had none). On a game's page, unfollowing a team takes a second press, so a stray OK no longer drops it from My teams.
 - **My teams** lists your teams A to Z, each on one line with its next game. Press OK on a team to open its last result and next games. Other teams no longer mix in (the Yankees showed the Titans' games, because ESPN gives them the same number in different leagues).
 - **Game channels.** Press OK on a game and its page lists the game's own channels from your IPTV app, like **NFL 07: 1pm Giants at Colts**, HD first. One press plays it. The game's row says how many it found.
