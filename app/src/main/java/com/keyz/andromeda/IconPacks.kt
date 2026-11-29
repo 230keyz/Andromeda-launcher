@@ -34,8 +34,10 @@ private val ICON_ACTIVITY = Regex("[A-Za-z0-9_$]+(?:\\.[A-Za-z0-9_$]+)*")
 private val ICON_DRAWABLE = Regex("[A-Za-z_][A-Za-z0-9_]*")
 
 /** Keep only installed packages; package fallback requires a single unambiguous drawable. */
-internal class IconPackIndex(private val packages: Set<String>) {
+internal class IconPackIndex(private val packages: Set<String>, private val nameLimit: Int = 0) {
     private val exact = LinkedHashMap<String, String>()
+    /** Every drawable the mapping names, installed app or not, up to nameLimit: for borrowing and for reading the style. */
+    val names = LinkedHashSet<String>()
     private val byPackage = HashMap<String, MutableSet<String>>()
     var entries = 0
         private set
@@ -44,6 +46,7 @@ internal class IconPackIndex(private val packages: Set<String>) {
         val key = iconComponent(component) ?: return
         val name = drawable?.removePrefix("@drawable/")?.takeIf { ICON_DRAWABLE.matches(it) } ?: return
         entries++
+        if (names.size < nameLimit) names += name
         val pkg = key.substringBefore('/')
         if (pkg !in packages) return
         exact.putIfAbsent(key, name)
@@ -62,9 +65,15 @@ internal object IconPacks {
     private const val XML_LIMIT = 8 * 1024 * 1024
     private const val BITMAP_LIMIT = 8 * 1024 * 1024 // ponytail: shared by all matched icons; per-icon cache if packs get huge
     data class Choice(val pkg: String, val label: String)
-    class Pack(val pkg: String, val label: String, val icons: Map<String, Bitmap>) {
+    /**
+     * One or more packs merged: [icons] holds, for each app, the first pack's icon that has one (or the icon the person
+     * borrowed for it). [made] adds look-alikes, drawn in the first pack's [look], for apps no pack covers.
+     */
+    class Pack(val pkg: String, val label: String, val icons: Map<String, Bitmap>, val look: PackLook? = null) {
+        val made = HashMap<String, Bitmap>()
+        fun has(component: String) = component in icons
         fun icon(resources: Resources, component: String): Drawable? {
-            val bitmap = icons[component] ?: return null
+            val bitmap = icons[component] ?: made[component] ?: return null
             val image = BitmapDrawable(resources, bitmap)
             // Thin white or black symbols need a contrasting backing on both light and glass tiles.
             var light = 0.0
@@ -86,7 +95,7 @@ internal object IconPacks {
 
         /** Pack art that is already banner-shaped (wide), drawn as is; null for square icons. */
         fun banner(resources: Resources, component: String): Drawable? =
-            icons[component]?.takeIf { it.width * 10 >= it.height * 14 }?.let { BitmapDrawable(resources, it) }
+            (icons[component] ?: made[component])?.takeIf { it.width * 10 >= it.height * 14 }?.let { BitmapDrawable(resources, it) }
     }
 
     fun intents() = listOf("org.adw.launcher.THEMES", "org.adw.ActivityStarter.THEMES", "com.novalauncher.THEME",
@@ -107,12 +116,75 @@ internal object IconPacks {
 
     fun stamp(context: Context, pkg: String?): String {
         if (pkg == null) return ""
+        if (',' in pkg) return order(pkg).joinToString(";") { stamp(context, it) }
         return try {
             val pm = context.packageManager
             if (!pm.getApplicationInfo(pkg, 0).enabled) "$pkg:unavailable"
             else "$pkg:${pm.getPackageInfo(pkg, 0).lastUpdateTime}:${context.resources.displayMetrics.densityDpi}"
         } catch (_: Exception) { "$pkg:unavailable" }
     }
+
+    /** "a,b,c": the packs in the order they are asked for an icon. */
+    fun order(value: String?): List<String> = value?.split(',')?.map { it.trim() }?.filter { ICON_PACKAGE.matches(it) }?.distinct().orEmpty()
+
+    /**
+     * IO thread only. Each app gets the first pack's icon in [pkgs] that has one; [borrowed] (app component to
+     * "pack|drawable") wins over that. Packs that can't be read are skipped; it throws only when none can.
+     */
+    fun loadAll(context: Context, pkgs: List<String>, components: List<String>, borrowed: Map<String, String>): Pack {
+        val pm = context.packageManager
+        val wanted = components.distinct()
+        val installed = wanted.map { it.substringBefore('/') }.toSet()
+        class Source(val pkg: String, val resources: Resources, val index: IconPackIndex)
+        val sources = pkgs.mapNotNull { pkg ->
+            try {
+                if (!pm.getApplicationInfo(pkg, 0).enabled) null
+                else pm.getResourcesForApplication(pkg).let { Source(pkg, it, read(it, pkg, installed, if (pkg == pkgs.first()) 400 else 0)) }
+            } catch (_: Exception) { null }
+        }
+        require(sources.isNotEmpty())
+        val byPkg = sources.associateBy { it.pkg }
+        val matches = wanted.mapNotNull { component ->
+            borrowed[component]?.split('|')?.takeIf { it.size == 2 }?.let { (p, name) -> byPkg[p]?.let { return@mapNotNull Triple(component, it, name) } }
+            sources.firstNotNullOfOrNull { src -> src.index.resolve(component)?.let { Triple(component, src, it) } }
+        }
+        val area = minOf(384 * 384, BITMAP_LIMIT / 4 / maxOf(1, matches.size))
+        val icons = matches.mapNotNull { (component, src, name) ->
+            raster(src.resources, src.pkg, name, area)?.let { component to it }
+        }.toMap()
+        // The style is read from the main pack only: its matched icons, topped up with others it ships.
+        val main = sources.first()
+        val own = matches.filter { it.second === main }.mapNotNull { icons[it.first] }.take(12)
+        val extra = if (own.size >= 8) emptyList() else main.index.names.asSequence().filterIndexed { i, _ -> i % 7 == 0 }
+            .mapNotNull { raster(main.resources, main.pkg, it, 96 * 96) }.take(12 - own.size).toList()
+        val look = try { PackLook.read((own + extra).map { b -> small(b) }) } catch (_: Exception) { null }
+        extra.forEach { it.recycle() }
+        val label = sources.joinToString(" + ") { pm.getApplicationLabel(pm.getApplicationInfo(it.pkg, 0)).toString() }
+        return Pack(sources.joinToString(",") { it.pkg }, label, icons, look)
+    }
+
+    private fun small(b: Bitmap): Pixels {
+        val k = minOf(1f, 96f / maxOf(b.width, b.height))
+        val s = if (k < 1f) Bitmap.createScaledBitmap(b, maxOf(1, (b.width * k).toInt()), maxOf(1, (b.height * k).toInt()), true) else b
+        val px = IntArray(s.width * s.height).also { s.getPixels(it, 0, s.width, 0, 0, s.width, s.height) }
+        return Pixels(s.width, s.height, px).also { if (s !== b) s.recycle() }
+    }
+
+    /** IO thread only. Every icon [pkg] draws, by drawable name, for picking one to borrow. */
+    fun catalogue(context: Context, pkg: String): List<String> {
+        val resources = context.packageManager.getResourcesForApplication(pkg)
+        return read(resources, pkg, emptySet(), 100_000).names.sorted()
+    }
+
+    /** IO thread only. One of [pkg]'s icons, small, for a list. */
+    fun preview(context: Context, pkg: String, name: String): Bitmap? = try {
+        raster(context.packageManager.getResourcesForApplication(pkg), pkg, name, 72 * 72)
+    } catch (_: Exception) { null }
+
+    private fun raster(resources: Resources, pkg: String, name: String, area: Int): Bitmap? = try {
+        val id = resources.getIdentifier(name, "drawable", pkg)
+        if (id == 0) null else raster(resources, id, area)
+    } catch (_: Exception) { null }
 
     /** IO thread only. The complete snapshot has at most 8 MB of pixels; wide artwork gets the same area as a square icon. */
     fun load(context: Context, pkg: String, components: List<String>): Pack {
@@ -155,18 +227,18 @@ internal object IconPacks {
         return bitmap
     }
 
-    private fun read(resources: Resources, pkg: String, packages: Set<String>): IconPackIndex {
+    private fun read(resources: Resources, pkg: String, packages: Set<String>, names: Int = 0): IconPackIndex {
         for (type in listOf("xml", "raw", "assets")) try {
-            if (type == "assets") return resources.assets.open("appfilter.xml").use { parse(it, packages) }
+            if (type == "assets") return resources.assets.open("appfilter.xml").use { parse(it, packages, names) }
             val id = resources.getIdentifier("appfilter", type, pkg)
             if (id == 0) continue
-            if (type == "xml") return resources.getXml(id).use { parse(it, packages) }
-            return resources.openRawResource(id).use { parse(it, packages) }
+            if (type == "xml") return resources.getXml(id).use { parse(it, packages, names) }
+            return resources.openRawResource(id).use { parse(it, packages, names) }
         } catch (_: Exception) { /* Another supported location can contain a valid mapping. */ }
         throw IllegalArgumentException("No readable static appfilter")
     }
 
-    internal fun parse(input: InputStream, packages: Set<String>): IconPackIndex {
+    internal fun parse(input: InputStream, packages: Set<String>, names: Int = 0): IconPackIndex {
         val bytes = ByteArrayOutputStream()
         val buffer = ByteArray(8192)
         while (true) {
@@ -178,11 +250,11 @@ internal object IconPacks {
         val parser = Xml.newPullParser()
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
         parser.setInput(ByteArrayInputStream(bytes.toByteArray()), null)
-        return parse(parser, packages)
+        return parse(parser, packages, names)
     }
 
-    internal fun parse(parser: XmlPullParser, packages: Set<String>): IconPackIndex {
-        val index = IconPackIndex(packages)
+    internal fun parse(parser: XmlPullParser, packages: Set<String>, names: Int = 0): IconPackIndex {
+        val index = IconPackIndex(packages, names)
         var tokens = 0
         var root = false
         while (parser.eventType != XmlPullParser.END_DOCUMENT) {

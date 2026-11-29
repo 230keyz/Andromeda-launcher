@@ -119,4 +119,8 @@ class SettingsTransferTest {
         SettingsTransfer.restore(fake, values, extras)
         return prefs
     }
+
+    @Test fun acceptsSeveralIconPacksInOrder() {
+        assertEquals("com.a.pack,com.b.pack", SettingsTransfer.validate(mapOf("icon_pack" to "com.a.pack,com.b.pack"))["icon_pack"])
+    }
 }

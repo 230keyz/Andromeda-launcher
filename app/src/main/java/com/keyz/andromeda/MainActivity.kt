@@ -363,6 +363,7 @@ class MainActivity : Activity() {
     private var appGeneration = 0
     private var iconPack: IconPacks.Pack? = null
     private var iconPackStamp = ""
+    private val packCatalogue = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
     private var watchKey: String? = null
     private var cardSources = emptyList<CardSource>() // By title and Per channel: the sources the shows row is split in
     private var cardCurrent: CardSource? = null
@@ -4706,7 +4707,7 @@ class MainActivity : Activity() {
     // ---------- apps row ----------
 
     /** Labels and icons come from each app's resources, ~200 ms on this TV: done off the UI thread. */
-    private fun refreshApps(pack: String? = prefs.getString("icon_pack", null), selectPack: Boolean = false) {
+    private fun refreshApps(pack: String? = prefs.getString("icon_pack", null), selectPack: Boolean = false, after: (() -> Unit)? = null) {
         appsDirty = false
         val generation = ++appGeneration
         io.execute {
@@ -4721,15 +4722,17 @@ class MainActivity : Activity() {
             }
             val stamp = IconPacks.stamp(this, pack)
             val artwork = if (pack == null) null else try {
-                IconPacks.load(this, pack, list.mapNotNull { it.launch.component?.flattenToString() })
+                IconPacks.loadAll(this, IconPacks.order(pack), list.mapNotNull { it.launch.component?.flattenToString() }, borrowedIcons())
             } catch (e: Exception) {
                 android.util.Log.w("Andromeda", "Icon pack unavailable: $pack", e)
                 null
             }
+            artwork?.look?.takeIf { lookalikes() }?.let { look -> makeLookalikes(artwork, look, list) }
             if (selectPack && pack != null && artwork == null) {
                 ui.post { if (!isDestroyed && generation == appGeneration) {
                     toast(getString(R.string.icon_pack_failed), long = true)
                     updateIconPackSetting()
+                    after?.invoke()
                 } }
                 return@execute
             }
@@ -4760,7 +4763,26 @@ class MainActivity : Activity() {
                     allAppsGrid.findViewWithTag<View>(selected)?.requestFocus()
                 }
                 updateIconPackSetting()
+                after?.invoke()
             }
+        }
+    }
+
+    /** "Apps without a pack icon: matching": on by default. */
+    private fun lookalikes() = prefs.getBoolean("icon_lookalike", true)
+
+    /** The icons the person picked by hand from a pack: app component to "pack|drawable". */
+    private fun borrowedIcons(): Map<String, String> = (prefs.getStringSet("icon_borrow", null) ?: emptySet())
+        .mapNotNull { e -> e.split('=', limit = 2).takeIf { it.size == 2 } }.associate { it[0] to it[1] }
+
+    /** IO thread. Apps no pack covers get an icon drawn in the pack's style, from their own logo (see PackLook). */
+    private fun makeLookalikes(pack: IconPacks.Pack, look: PackLook, list: List<App>) {
+        for (a in list) {
+            if (pack.made.size >= 80) break
+            val component = a.launch.component?.flattenToString() ?: continue
+            if (a.pkg.startsWith(HDMI) || pack.has(component) || LOGOS.containsKey(a.pkg)) continue
+            val banner = if (look.wide) try { packageManager.getActivityBanner(a.launch) } catch (_: Exception) { null } else null
+            try { look.make(a.icon, banner) } catch (_: Exception) { null }?.let { pack.made[component] = it }
         }
     }
 
@@ -4782,7 +4804,11 @@ class MainActivity : Activity() {
         settingsList.getChildAt(focus)?.requestFocus()
     }
 
-    private fun pickIconPack() {
+    /**
+     * Icon packs, several at once: pressing a pack adds it at the end of the list (or takes it out), and each app takes
+     * its icon from the first pack in the list that has one. Default takes them all out.
+     */
+    private fun pickIconPack(focus: Int? = null) {
         var active = true
         showPage(getString(R.string.icon_pack), emptyList(), top = label(getString(R.string.icon_pack_loading), 14f)) {
             renderSettings(R.string.icon_pack)
@@ -4792,16 +4818,87 @@ class MainActivity : Activity() {
             val packs = try { IconPacks.discover(this) } catch (_: Exception) { emptyList() }
             ui.post {
                 if (!active || isDestroyed) return@post
-                val chosen = prefs.getString("icon_pack", null)
+                val chosen = IconPacks.order(prefs.getString("icon_pack", null))
                 val choices = listOf(IconPacks.Choice("", getString(R.string.icon_pack_default))) + packs
-                showPage(getString(R.string.icon_pack), choices.map { choice ->
-                    page(choice.label, if (choice.pkg == (chosen ?: "")) CHOSEN else "") {
-                        refreshApps(choice.pkg.takeIf { it.isNotEmpty() }, selectPack = true)
+                fun use(list: List<String>, at: Int) {
+                    showPage(getString(R.string.icon_pack), emptyList(), top = label(getString(R.string.icon_pack_loading), 14f)) {
                         renderSettings(R.string.icon_pack)
                     }
-                }, focus = choices.indexOfFirst { it.pkg == (chosen ?: "") }.coerceAtLeast(0),
+                    refreshApps(list.joinToString(",").ifEmpty { null }, selectPack = true) {
+                        if (settingsScrim.visibility == View.VISIBLE && findViewById<TextView>(R.id.settingsTitle).text == getString(R.string.icon_pack)) pickIconPack(at)
+                    }
+                }
+                val rows = choices.mapIndexed { i, choice ->
+                    val place = chosen.indexOf(choice.pkg)
+                    val value = when {
+                        choice.pkg.isEmpty() -> if (chosen.isEmpty()) CHOSEN else ""
+                        place < 0 -> ""
+                        chosen.size == 1 -> CHOSEN
+                        else -> getString(R.string.pack_place, place + 1)
+                    }
+                    page(choice.label, value) {
+                        use(when {
+                            choice.pkg.isEmpty() -> emptyList()
+                            place >= 0 -> chosen - choice.pkg
+                            else -> chosen + choice.pkg
+                        }, i)
+                    }
+                } + listOfNotNull(if (packs.isEmpty()) null else page(getString(R.string.icon_lookalike), getString(if (lookalikes()) R.string.on else R.string.off)) {
+                    prefs.edit().putBoolean("icon_lookalike", !lookalikes()).apply()
+                    use(chosen, choices.size)
+                })
+                showPage(getString(R.string.icon_pack), rows,
+                    focus = focus ?: choices.indexOfFirst { it.pkg == chosen.firstOrNull().orEmpty() }.coerceAtLeast(0),
                     top = label(getString(if (packs.isEmpty()) R.string.icon_pack_empty else R.string.help_icon_pack), 14f)
                         .apply { maxLines = 6; ellipsize = null }) { renderSettings(R.string.icon_pack) }
+            }
+        }
+    }
+
+    /** Use another app's icon: search the chosen packs' icons by name and pick one, for an app no pack covers. */
+    private fun borrowIcon(pkg: String, name: String, query: String = "") {
+        val component = apps.firstOrNull { it.pkg == pkg }?.launch?.component?.flattenToString() ?: return
+        val packs = IconPacks.order(prefs.getString("icon_pack", null))
+        if (settingsScrim.visibility != View.VISIBLE) showPanel()
+        val back = {
+            closeLauncherSettings()
+            (0 until appRow.childCount).map { appRow.getChildAt(it) }.firstOrNull { it.tag == pkg }?.requestFocus()
+            Unit
+        }
+        val field = textField(query, getString(R.string.borrow_hint), InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_SEARCH) { borrowIcon(pkg, name, it) }
+        val reset = if (component in borrowedIcons()) listOf(page(getString(R.string.borrow_reset)) {
+            prefs.edit().putStringSet("icon_borrow", (prefs.getStringSet("icon_borrow", null) ?: emptySet()).filterNot { it.startsWith("$component=") }.toSet()).apply()
+            refreshApps()
+            back()
+        }) else emptyList()
+        val wanted = query.lowercase().filter { it.isLetterOrDigit() }
+        if (wanted.isEmpty()) {
+            showPage(getString(R.string.borrow_icon), reset, top = field.parent as View, crumb = name) { back() }
+            if (reset.isNotEmpty()) settingsList.getChildAt(1)?.nextFocusUpId = field.id
+            return
+        }
+        showPage(getString(R.string.borrow_icon), emptyList(), top = label(getString(R.string.icon_pack_loading), 14f), crumb = name) { back() }
+        var active = true
+        pageExit = { active = false }
+        io.execute {
+            val found = packs.flatMap { p ->
+                val names = packCatalogue.getOrPut(p) { try { IconPacks.catalogue(this, p) } catch (_: Exception) { emptyList() } }
+                names.filter { it.lowercase().filter { c -> c.isLetterOrDigit() }.contains(wanted) }.map { p to it }
+            }.take(40)
+            val labels = packs.associateWith { p -> try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(p, 0)).toString() } catch (_: Exception) { p } }
+            ui.post {
+                if (!active || isDestroyed) return@post
+                val rows = found.map { (p, icon) ->
+                    page(icon.replace('_', ' '), labels[p].orEmpty().takeIf { packs.size > 1 }.orEmpty()) {
+                        val others = (prefs.getStringSet("icon_borrow", null) ?: emptySet()).filterNot { it.startsWith("$component=") }
+                        prefs.edit().putStringSet("icon_borrow", (others + "$component=$p|$icon").toSet()).apply()
+                        toast(getString(R.string.borrow_done, name))
+                        refreshApps()
+                        back()
+                    }
+                }.ifEmpty { listOf(page(getString(R.string.borrow_none, query)) { field.requestFocus() }) }
+                showPage(getString(R.string.borrow_icon), rows + reset, top = field.parent as View, crumb = name) { back() }
+                settingsList.getChildAt(1)?.nextFocusUpId = field.id
             }
         }
     }
@@ -5507,6 +5604,9 @@ class MainActivity : Activity() {
             getString(R.string.move) to { startEdit(grab = v, once = true) },
             if (pkg.startsWith(HDMI)) null else getString(R.string.change_app_picture) to {
                 appPictures(pkg, v.contentDescription.toString())
+            },
+            if (pkg.startsWith(HDMI) || iconPack == null) null else getString(R.string.borrow_icon) to {
+                borrowIcon(pkg, v.contentDescription.toString())
             },
             getString(R.string.remove_from_row) to {
                 val i = appRow.indexOfChild(v)

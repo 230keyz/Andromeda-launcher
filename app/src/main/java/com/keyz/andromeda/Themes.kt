@@ -16,7 +16,7 @@ internal object Themes {
     val LOOK = listOf(
         "theme", "glass", "glass_style", "glass_hue", "app_anim", "top_align", "top_bar",
         "wp_dark", "wp_light", "wp_every", "video_stream",
-        "icon_style", "colour_icons", "icon_pack", "tile_back", "row_fade", "row_size", "row_gap", "row_align", "row_height", "names",
+        "icon_style", "colour_icons", "icon_pack", "icon_lookalike", "icon_borrow", "tile_back", "row_fade", "row_size", "row_gap", "row_align", "row_height", "names",
         "clock_style", "clock_size",
     )
 
@@ -32,6 +32,7 @@ internal object Themes {
                 is Int -> values.put(k, JSONObject().put("i", v))
                 is Long -> values.put(k, JSONObject().put("l", v))
                 is Float -> values.put(k, JSONObject().put("f", v.toDouble()))
+                is Set<*> -> values.put(k, JSONObject().put("t", JSONArray(v.filterIsInstance<String>())))
             }
         }
         val list = all(prefs).filter { it.optString("name") != name } + JSONObject().put("name", name).put("values", values)
@@ -51,6 +52,7 @@ internal object Themes {
                 v.has("i") -> edit.putInt(k, v.getInt("i"))
                 v.has("l") -> edit.putLong(k, v.getLong("l"))
                 v.has("f") -> edit.putFloat(k, v.getDouble("f").toFloat())
+                v.has("t") -> v.getJSONArray("t").let { a -> edit.putStringSet(k, (0 until a.length()).map { a.getString(it) }.toSet()) }
             }
         }
         edit.apply()
