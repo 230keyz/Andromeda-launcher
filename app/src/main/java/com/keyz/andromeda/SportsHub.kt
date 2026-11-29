@@ -192,12 +192,17 @@ internal object SportsHub {
                 pool.invokeAll(jobs.mapIndexed { i, (key, job) ->
                     Callable {
                         val k = kept[i]
-                        if (k != null && key.startsWith("team:") && now - k.first < SCHEDULE_FRESH_MS) k.second else job()?.also { save(app, key, it) }
+                        if (k != null && key.startsWith("team:") && now - k.first < SCHEDULE_FRESH_MS) k.second else job()
                     }
                 }).map { f -> try { f.get() } catch (e: Exception) { null } }
             } finally {
                 pool.shutdown()
             }
+            // Saved in one write: writing the whole file after each answer kept a slow TV's processor busy.
+            save(app, jobs.indices.mapNotNull { i ->
+                val k = kept[i]
+                answers[i]?.takeIf { k == null || it !== k.second }?.let { jobs[i].first to it }
+            })
             var savedAt = 0L
             var failed = false
             val games = jobs.indices.flatMap { i ->
@@ -225,10 +230,11 @@ internal object SportsHub {
         JSONObject()
     }).also { memory = it }
 
-    private fun save(ctx: Context, key: String, games: List<SportsGame>) = synchronized(lock) {
+    private fun save(ctx: Context, answers: List<Pair<String, List<SportsGame>>>) = synchronized(lock) {
+        if (answers.isEmpty()) return@synchronized
         val all = cache(ctx)
         val now = System.currentTimeMillis()
-        all.put(key, JSONObject().put("at", now).put("games", JSONArray().apply { games.forEach { put(toJson(it)) } }))
+        answers.forEach { (key, games) -> all.put(key, JSONObject().put("at", now).put("games", JSONArray().apply { games.forEach { put(toJson(it)) } })) }
         // Old days go, so the file stays small.
         all.keys().asSequence().toList().forEach { k -> if (now - (all.optJSONObject(k)?.optLong("at") ?: 0L) > KEEP_MS) all.remove(k) }
         try { file(ctx).writeText(all.toString()) } catch (e: Exception) { android.util.Log.w("Andromeda", "sports hub save failed ($e)") }
@@ -372,8 +378,11 @@ internal fun <T> hubGuideMatches(networks: List<String>, guide: List<T>, name: (
     }
 
 /** A network as one key, the same however it is dressed: "USA Net", "usa net" and "USA NET HD" are "usa net". */
-internal fun hubNetKey(name: String): String = name.lowercase().replace("+", " plus ").split(Regex("[^a-z0-9]+"))
-    .filter { it.isNotEmpty() && it !in setOf("hd", "fhd", "uhd", "4k", "sd", "hevc") }.joinToString(" ")
+internal fun hubNetKey(name: String): String = name.lowercase().replace("+", " plus ").split(hubKeySplit)
+    .filter { it.isNotEmpty() && it !in hubKeyDressing }.joinToString(" ")
+
+private val hubKeySplit = Regex("[^a-z0-9]+")
+private val hubKeyDressing = setOf("hd", "fhd", "uhd", "4k", "sd", "hevc")
 
 /**
  * The channel to look for in the user's own app: the first of the game's [channels] they have. With [mine] unset
