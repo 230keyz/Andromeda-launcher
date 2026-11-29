@@ -37,5 +37,13 @@ and check the licence of anything marked *Unknown*.
 | 52_Michael_Jordan_Flight | Photo collage of Michael Jordan | Private use only |
 | 53_Twilight_Summit | Imgur | Unknown |
 | 54_Glowing_Tree_Night | Wallpaper site | Unknown |
+| 55_Keyhole_Arch | Unsplash, Joshua Sortino | Unsplash licence (free to use) |
+| 56_Ice_Cave | Imgur | Unknown |
+| 57_Jaws_Beach_Night | Wallpaper site | Unknown |
+| 58_Mount_Rainier_Lake | Reddit | Unknown |
+| 59_Walled_City_Lake | Fantasy concept art, artist unknown | Private use only |
+| 60_Snowy_Peak_Lake | Photo, source unknown | Unknown |
+| 61_Buffalo_Trail | Albert Bierstadt, "Buffalo Trail" | Public domain |
+| 62_Neon_Porsche | Cyberpunk 2077 game art (CD Projekt), watermarked | Private use only |
 
 Pictures 01 to 24 (apart from 18) were added earlier, and their sources were not recorded.
