@@ -554,4 +554,16 @@
     <string name="wall_tv_photos_detail">Browse folders or make a slideshow</string>
     <string name="wall_phone_detail">Scan a QR code to send photos or videos</string>
     <string name="wall_open_folder_hint">Press OK to open the folder.</string>
+    <!-- Free up memory: closes the apps running in the background (FreeMemory.kt). -->
+    <string name="free_memory">Free up memory</string>
+    <string name="help_free_memory">Closes the apps running in the background, so the one you open next runs smoothly. Your settings and sign-ins stay.</string>
+    <string name="free_memory_wait">Closing background apps… If the TV asks to allow debugging, tick Always allow and select Allow.</string>
+    <plurals name="free_memory_closed">
+        <item quantity="one">Closed %1$d app: %2$s.</item>
+        <item quantity="other">Closed %1$d apps: %2$s.</item>
+    </plurals>
+    <string name="free_memory_none">No apps were running in the background. Nothing to close.</string>
+    <string name="free_memory_amount">Free memory: %1$s before, %2$s now.</string>
+    <string name="free_memory_adb">Andromeda closes apps through the TV\'s own debugging, the same way Termux does. Turn it on first: Settings › Device Preferences › About, select Build 7 times, then Developer options › USB debugging. Then press Free up memory again.</string>
+    <string name="free_memory_adb_failed">No apps were closed: the TV did not allow debugging. Press Free up memory again, tick Always allow and select Allow.</string>
 </resources>

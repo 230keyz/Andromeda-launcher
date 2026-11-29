@@ -17,6 +17,7 @@ Put changes that are not released under `## Unreleased`. Rename that heading to 
 ## Unreleased
 
 ### New
+- **Free up memory.** Closes the apps that still run in the background, so the next app runs smoothly. Find it in **Settings**, or add its chip icon to the top bar. It uses the TV's own debugging: the first time, tick **Always allow** and select **Allow**.
 - **Sports Hub.** A trophy button on the top bar opens every game of your teams and leagues: **Live now**, **Today**, **My teams** (last result and next games), and **Leagues** (any league's next 7 days).
 - **Watch on.** Press OK on a game to open the app you picked for that league, such as your IPTV app, or an installed app for the game's channel, such as Prime Video or Apple TV.
 - Follow a team or put a game on Cue right from the game.

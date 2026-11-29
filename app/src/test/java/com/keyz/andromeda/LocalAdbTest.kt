@@ -23,7 +23,7 @@ class LocalAdbTest {
                 packet("WRTE", 8, 1, "output".toByteArray()) + packet("CLSE", 8, 1)
         )
 
-        LocalAdb.shellOnConnectedSocket(peer, GRANT)
+        assertEquals("output", LocalAdb.shellOnConnectedSocket(peer, GRANT))
 
         val sent = ByteBuffer.wrap(peer.sent.toByteArray()).order(LITTLE_ENDIAN)
         val (connect, _, banner) = read(sent)
