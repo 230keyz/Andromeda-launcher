@@ -158,4 +158,14 @@ class SportsHubTest {
     @Test fun rightFromLiveIsToday() = assertEquals(1, hubNextTab(0, true, 5))
     @Test fun leftFromTeamsIsToday() = assertEquals(1, hubNextTab(2, false, 5))
     @Test fun tabsStopAtTheEnds() = assertEquals(listOf(0, 4), listOf(hubNextTab(0, false, 5), hubNextTab(4, true, 5)))
+
+    // ---------- game channels ----------
+
+    @Test fun gameChannelNamesBothTeams() = assertTrue(hubGameChannel("NFL 07: 1pm Giants at Colts", listOf("Giants", "Colts")))
+    @Test fun gameChannelNeedsBoth() = assertFalse(hubGameChannel("NFL 08: 1pm Jets at Dolphins", listOf("Giants", "Dolphins")))
+    @Test fun netsAreNotHornets() = assertFalse(hubGameChannel("NBA 03: Hornets vs Knicks", listOf("Nets", "Knicks")))
+    @Test fun shortCollegeNameCountsWhole() = assertTrue(hubGameChannel("NCAAF 04: UCF at Texas Tech", listOf("UCF", "Texas Tech")))
+    @Test fun fullQualityFirst() = assertEquals(listOf("NFL 07: 1pm Giants at Colts", "NFL SD 07: 1pm Giants at Colts"),
+        hubGameChannels(listOf("NFL SD 07: 1pm Giants at Colts", "FOX (WXXA) Albany NY", "NFL 07: 1pm Giants at Colts"),
+            listOf("Giants", "Colts")) { it })
 }
