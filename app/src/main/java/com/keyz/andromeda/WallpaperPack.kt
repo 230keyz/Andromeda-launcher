@@ -81,7 +81,8 @@ internal const val BUNDLED_PACK = "andromeda-pack"
 
 /**
  * Copies the bundled Andromeda Collection into the wallpaper pack folder, so it shows next to the downloaded pack.
- * Only missing files are copied, through a temporary file, so a copy cut short never leaves half a picture.
+ * Missing files are copied, and so are files whose size no longer matches the bundled one (an updated picture),
+ * through a temporary file, so a copy cut short never leaves half a picture.
  * Returns true when something new was copied. IO thread only.
  */
 internal fun installBundledPack(context: android.content.Context, dir: java.io.File): Boolean {
@@ -90,7 +91,7 @@ internal fun installBundledPack(context: android.content.Context, dir: java.io.F
     dir.mkdirs()
     for (name in names) {
         val target = java.io.File(dir, name)
-        if (target.isFile) continue
+        if (target.isFile) bundledSize(context, name).let { if (it < 0 || it == target.length()) continue }
         val part = java.io.File(dir, "$name.part")
         try {
             context.assets.open("$BUNDLED_PACK/$name").use { input -> part.outputStream().use { input.copyTo(it) } }
@@ -102,4 +103,11 @@ internal fun installBundledPack(context: android.content.Context, dir: java.io.F
         }
     }
     return copied
+}
+
+/** Size of a bundled wallpaper, or -1 when the asset is stored compressed and its size is unknown (then it is never replaced). */
+private fun bundledSize(context: android.content.Context, name: String): Long = try {
+    context.assets.openFd("$BUNDLED_PACK/$name").use { it.length }
+} catch (e: java.io.IOException) {
+    -1L
 }
