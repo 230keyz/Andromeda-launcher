@@ -1,0 +1,689 @@
+package com.keyz.andromeda
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.ResolveInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.TextUtils
+import android.text.format.DateFormat
+import android.text.style.ForegroundColorSpan
+import android.util.LruCache
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import android.window.OnBackInvokedDispatcher
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Locale
+import java.util.concurrent.Executors
+
+/**
+ * The Sports Hub: every game of your teams and leagues on one screen, from the top bar's Sports button. Five tabs
+ * (Live now, Today, My teams, Leagues, Settings) switch as the cursor moves along them; OK on a game opens Watch on,
+ * which starts the app picked for that league, or an installed app for the game's channel. It asks ESPN only while
+ * it is open, and shows the saved games when a request fails.
+ */
+class SportsHubActivity : Activity() {
+    private val ui = Handler(Looper.getMainLooper())
+    private lateinit var tabRow: LinearLayout
+    private lateinit var list: LinearLayout
+    private lateinit var scroll: ScrollView
+    private lateinit var status: TextView
+    private val tabs = ArrayList<TextView>()
+    private var tab = 0
+    // The pages under the one on show, for Back: each draws its page again.
+    private val stack = ArrayList<() -> Unit>()
+    private var current: () -> Unit = {}
+    // Each page takes a new number, so an answer for a page that has gone is dropped.
+    private var token = 0
+    private var refresh: Runnable? = null
+    // Today's games, kept for a minute so Live now and Today share one load.
+    private var today: SportsHub.Load? = null
+    private var todayAt = 0L
+
+    private val logos = LruCache<String, Bitmap>(120)
+    private val failedLogos = HashSet<String>()
+    private val logoIo = Executors.newFixedThreadPool(3)
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density + 0.5f).toInt()
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        window.setBackgroundDrawable(ColorDrawable(BACKGROUND))
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+
+        val title = text(getString(R.string.hub_title), 30f, bold = true)
+        status = text("", 15f, alpha = 0.7f).apply { gravity = Gravity.END }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(R.string.hub_live, R.string.hub_today, R.string.hub_teams, R.string.hub_leagues, R.string.hub_settings).forEachIndexed { i, s ->
+            val t = text(getString(s), 17f).apply {
+                setPadding(dp(18), dp(8), dp(18), dp(8))
+                isFocusable = true
+                background = GradientDrawable().apply { cornerRadius = dp(20).toFloat() }
+                setOnFocusChangeListener { _, has ->
+                    paintTabs()
+                    if (has && tab != i) { tab = i; stack.clear(); showTab() }
+                }
+                setOnClickListener { stack.clear(); showTab(); focusList() }
+            }
+            tabs += t
+            tabRow.addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(8)
+            })
+        }
+        list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(24))
+        }
+        scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            isVerticalScrollBarEnabled = false
+            addView(list, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        setContentView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(56), dp(32), dp(56), 0)
+            addView(header)
+            addView(tabRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) })
+            addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(16) })
+        })
+        if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
+        tab = intent.getIntExtra(EXTRA_TAB, 0).coerceIn(0, tabs.size - 1)
+        showTab()
+        tabs[tab].requestFocus()
+        // The starter teams: once they are followed, the page on show asks again to include them.
+        SportsHub.seed(this) {
+            if (isDestroyed) return@seed
+            today = null
+            if (stack.isEmpty() && tab <= 2) current()
+        }
+    }
+
+    private var started = false
+
+    override fun onResume() {
+        super.onResume()
+        // Back from an app: the scores may have moved on. The first resume comes right after onCreate drew the page.
+        if (started && stack.isEmpty() && tab <= 2) { today = null; current() }
+        started = true
+    }
+
+    override fun onPause() {
+        super.onPause()
+        refresh?.let(ui::removeCallbacks)
+        refresh = null
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        logoIo.shutdownNow()
+    }
+
+    /** Back closes the page on show, then the hub. */
+    private fun back() {
+        if (stack.isEmpty()) return finish()
+        page(stack.removeAt(stack.size - 1))
+        focusList()
+    }
+
+    // The Back key only where Android still sends it as a key (before 16, or with predictive back off); otherwise
+    // Back reaches the callback registered in onCreate, and this key never comes.
+    @SuppressLint("GestureBackNavigation")
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        if (e.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (e.action == KeyEvent.ACTION_UP && !e.isCanceled) back()
+            return true
+        }
+        // Up from the first row goes back to the tabs, to the tab on show.
+        if (e.action == KeyEvent.ACTION_DOWN && e.keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+            val f = currentFocus
+            if (f != null && f.parent === list && list.indexOfChild(f) == firstFocusable()) {
+                tabs[tab].requestFocus()
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(e)
+    }
+
+    private fun firstFocusable() = (0 until list.childCount).firstOrNull { list.getChildAt(it).isFocusable } ?: -1
+
+    private fun focusList() = list.post { list.getChildAt(firstFocusable().coerceAtLeast(0))?.takeIf { it.isFocusable }?.requestFocus() }
+
+    private fun paintTabs() = tabs.forEachIndexed { i, t ->
+        val focused = t.isFocused
+        (t.background as GradientDrawable).setColor(when {
+            focused -> Color.WHITE
+            i == tab -> 0x2EFFFFFF
+            else -> Color.TRANSPARENT
+        })
+        t.setTextColor(if (focused) INK_DARK else Color.WHITE)
+        t.alpha = if (focused || i == tab) 1f else 0.7f
+    }
+
+    // ---------- pages ----------
+
+    private fun showTab() {
+        paintTabs()
+        when (tab) {
+            0 -> page { livePage() }
+            1 -> page { todayPage() }
+            2 -> page { teamsPage() }
+            3 -> page { leaguesPage() }
+            else -> page { settingsPage() }
+        }
+    }
+
+    /** Draws [draw] as the page on show. */
+    private fun page(draw: () -> Unit) {
+        current = draw
+        quiet = false
+        keep = null
+        refresh?.let(ui::removeCallbacks)
+        refresh = null
+        token++
+        draw()
+    }
+
+    /** Opens [draw] on top of the page on show; Back returns to it. */
+    private fun push(draw: () -> Unit) {
+        stack += current
+        page(draw)
+        focusList()
+    }
+
+    private fun clear() {
+        // A row that goes with the cursor on it would hand the cursor to the first tab, and that would switch tabs.
+        // Park it on the tab on show (which switches nothing) until the page puts it back.
+        if (currentFocus?.parent === list) tabs[tab].requestFocus()
+        list.removeAllViews()
+        scroll.scrollTo(0, 0)
+    }
+
+    /**
+     * Draws again in a while (see [hubRefreshMs]), keeping the cursor on the same row, as long as the page is still
+     * the one on show.
+     */
+    private fun again(games: List<SportsGame>) {
+        val t = token
+        val r = Runnable {
+            if (t != token || isDestroyed) return@Runnable
+            today = null
+            val at = currentFocus?.takeIf { it.parent === list }?.let { list.indexOfChild(it) }
+            // Quiet: the old games stay until the new ones come, and the page puts the cursor back (see keepFocus).
+            keep = at
+            quiet = true
+            current()
+        }
+        refresh = r
+        ui.postDelayed(r, hubRefreshMs(games))
+    }
+
+    private var keep: Int? = null
+    private var quiet = false
+
+    private fun keepFocus() {
+        quiet = false
+        val at = keep ?: return
+        keep = null
+        list.post { (at downTo 0).map { list.getChildAt(it) }.firstOrNull { it?.isFocusable == true }?.requestFocus() }
+    }
+
+    /** Today's games for Live now and Today, kept for a minute. */
+    private fun loadToday(done: (SportsHub.Load) -> Unit) {
+        val kept = today?.takeIf { System.currentTimeMillis() - todayAt < 60_000L }
+        if (kept != null) return done(kept)
+        val t = token
+        loading()
+        SportsHub.today(this) { l ->
+            today = l
+            todayAt = System.currentTimeMillis()
+            if (t == token && !isDestroyed) done(l)
+        }
+    }
+
+    private fun loading() {
+        if (quiet) return
+        clear()
+        list.addView(note(getString(R.string.hub_loading)))
+    }
+
+    private fun showStatus(l: SportsHub.Load) {
+        status.text = when {
+            l.savedAt > 0 -> getString(R.string.hub_saved, CueSports.clock(this, l.savedAt))
+            l.failed && l.games.isEmpty() -> getString(R.string.hub_offline)
+            else -> getString(R.string.hub_updated, CueSports.clock(this, System.currentTimeMillis()))
+        }
+    }
+
+    private fun livePage() = loadToday { l ->
+        showStatus(l)
+        clear()
+        val day = hubToday(l.games, System.currentTimeMillis(), ZoneId.systemDefault())
+        if (day.live.isEmpty()) {
+            list.addView(note(getString(if (l.failed && l.games.isEmpty()) R.string.hub_offline_long else R.string.hub_none_live)))
+            if (day.next.isNotEmpty()) {
+                list.addView(header(getString(R.string.hub_next_up)))
+                day.next.take(6).forEach { list.addView(gameRow(it)) }
+            }
+        } else day.live.forEach { list.addView(gameRow(it)) }
+        keepFocus()
+        again(l.games)
+    }
+
+    private fun todayPage() = loadToday { l ->
+        showStatus(l)
+        clear()
+        val day = hubToday(l.games, System.currentTimeMillis(), ZoneId.systemDefault())
+        if (day.live.isEmpty() && day.next.isEmpty() && day.done.isEmpty()) {
+            list.addView(note(getString(if (l.failed) R.string.hub_offline_long else R.string.hub_none_today)))
+            list.addView(row(getString(R.string.hub_pick_leagues), "›") { push { leaguesOnPage() } })
+        }
+        if (day.live.isNotEmpty()) list.addView(header(getString(R.string.hub_live)))
+        day.live.forEach { list.addView(gameRow(it)) }
+        if (day.next.isNotEmpty()) list.addView(header(getString(R.string.hub_coming_up)))
+        day.next.forEach { list.addView(gameRow(it)) }
+        if (day.done.isNotEmpty()) list.addView(header(getString(R.string.hub_finals)))
+        day.done.forEach { list.addView(gameRow(it)) }
+        keepFocus()
+        again(l.games)
+    }
+
+    private fun teamsPage() {
+        val teams = CueSports.followed(this)
+        if (teams.isEmpty()) {
+            clear()
+            list.addView(note(getString(R.string.hub_no_teams)))
+            list.addView(row(getString(R.string.hub_pick_teams), "›") { push { sportsPage() } })
+            return
+        }
+        val t = token
+        loading()
+        SportsHub.teams(this) { l ->
+            if (t != token || isDestroyed) return@teams
+            showStatus(l)
+            clear()
+            val now = System.currentTimeMillis()
+            // The team with the soonest game first, so tonight's game is at the top.
+            teams.map { it to hubTeamGames(l.games, it.teamId, now) }
+                .sortedBy { (_, g) -> g.firstOrNull { it.state != "post" }?.start ?: Long.MAX_VALUE }
+                .forEach { (team, games) ->
+                    list.addView(header(team.name))
+                    if (games.isEmpty()) list.addView(note(getString(if (l.failed) R.string.hub_offline_long else R.string.hub_team_none)))
+                    games.forEach { list.addView(gameRow(it)) }
+                }
+            list.addView(row(getString(R.string.hub_change_teams), "›") { push { sportsPage() } })
+            keepFocus()
+            again(l.games)
+        }
+    }
+
+    private fun leaguesPage() {
+        clear()
+        status.text = ""
+        CueSports.LEAGUES.groupBy { it.group }.forEach { (group, leagues) ->
+            list.addView(header(getString(group)))
+            leagues.forEach { lg -> list.addView(row(lg.name, "›") { push { weekPage(lg) } }) }
+        }
+    }
+
+    /** One league's next seven days, by day. */
+    private fun weekPage(lg: CueSports.League) {
+        val t = token
+        if (!quiet) {
+            clear()
+            list.addView(header(lg.name))
+            list.addView(note(getString(R.string.hub_loading)))
+        }
+        SportsHub.week(this, lg) { l ->
+            if (t != token || isDestroyed) return@week
+            showStatus(l)
+            clear()
+            list.addView(header(getString(R.string.hub_week, lg.name)))
+            val zone = ZoneId.systemDefault()
+            val days = hubByDay(l.games, LocalDate.now(zone), zone)
+            if (days.isEmpty()) list.addView(note(getString(if (l.failed) R.string.hub_offline_long else R.string.hub_league_none)))
+            days.forEach { (d, games) ->
+                list.addView(header(dayName(d)))
+                games.forEach { list.addView(gameRow(it)) }
+            }
+            keepFocus()
+            again(l.games)
+        }
+    }
+
+    private fun settingsPage() {
+        clear()
+        status.text = ""
+        val teams = CueSports.followed(this)
+        list.addView(row(getString(R.string.hub_your_teams), teams.size.takeIf { it > 0 }?.let { getString(R.string.hub_n_teams, it) } ?: "›") {
+            push { sportsPage() }
+        })
+        list.addView(row(getString(R.string.hub_leagues_on), getString(R.string.hub_n_on, SportsHub.shownLeagues(this).size)) {
+            push { leaguesOnPage() }
+        })
+        list.addView(row(getString(R.string.hub_app_all), appName(SportsHub.ownApp(this, null)) ?: getString(R.string.hub_app_none)) {
+            push { appsPage(null) }
+        })
+        list.addView(row(getString(R.string.hub_app_league), "›") { push { appLeaguesPage() } })
+        list.addView(note(getString(R.string.hub_about)))
+    }
+
+    /** Your teams, 1: the sports. */
+    private fun sportsPage() {
+        clear()
+        list.addView(header(getString(R.string.hub_your_teams)))
+        val mine = CueSports.followed(this)
+        CueSports.LEAGUES.filter { it.teams }.forEach { lg ->
+            val n = mine.filter { it.sport == lg.sport && it.league == lg.league }
+            list.addView(row(lg.name, n.joinToString(", ") { it.abbreviation }.ifEmpty { "›" }) { push { teamPickPage(lg) } })
+        }
+    }
+
+    /** Your teams, 2: one league's teams; OK follows or unfollows. */
+    private fun teamPickPage(lg: CueSports.League) {
+        val t = token
+        clear()
+        list.addView(header(lg.name))
+        list.addView(note(getString(R.string.hub_loading)))
+        CueSports.teams(lg.sport, lg.league) { teams ->
+            if (t != token || isDestroyed) return@teams
+            drawTeams(lg, teams)
+        }
+    }
+
+    private fun drawTeams(lg: CueSports.League, teams: List<CueSports.Team>, focus: Int = -1) {
+        clear()
+        list.addView(header(lg.name))
+        if (teams.isEmpty()) return list.addView(note(getString(R.string.hub_offline_long)))
+        val ids = CueSports.followed(this).filter { it.sport == lg.sport && it.league == lg.league }.map { it.teamId }.toSet()
+        teams.forEachIndexed { i, team ->
+            list.addView(row(team.name, if (team.id in ids) getString(R.string.hub_following) else "", team.logo) {
+                if (team.id in ids) CueSports.unfollow(this, lg.sport, lg.league, team.id) else CueSports.follow(this, lg.sport, lg.league, team)
+                CueSports.start(this)
+                today = null
+                drawTeams(lg, teams, i)
+            })
+        }
+        if (focus >= 0) list.post { list.getChildAt(focus + 1)?.requestFocus() }
+    }
+
+    /** The leagues on Live now and Today; OK switches one. A followed team's league is always asked. */
+    private fun leaguesOnPage(focus: Int = -1) {
+        clear()
+        list.addView(header(getString(R.string.hub_leagues_on)))
+        val on = SportsHub.shownLeagues(this)
+        var at = 1
+        var target: View? = null
+        CueSports.LEAGUES.forEach { lg ->
+            val shown = lg.key in on
+            val v = row(lg.name, getString(if (shown) R.string.hub_on else R.string.hub_off)) {
+                SportsHub.showLeague(this, lg.key, !shown)
+                today = null
+                leaguesOnPage(list.indexOfChild(currentFocus ?: list))
+            }
+            if (at == focus) target = v
+            list.addView(v)
+            at++
+        }
+        target?.let { v -> list.post { v.requestFocus() } }
+    }
+
+    /** Watch app for one league: each league with its own app, or the one for every game. */
+    private fun appLeaguesPage() {
+        clear()
+        list.addView(header(getString(R.string.hub_app_league)))
+        CueSports.LEAGUES.forEach { lg ->
+            list.addView(row(lg.name, appName(SportsHub.ownApp(this, lg.key)) ?: getString(R.string.hub_app_same)) { push { appsPage(lg) } })
+        }
+    }
+
+    /** The installed apps to pick from, for [lg] or (null) for every game. */
+    private fun appsPage(lg: CueSports.League?) {
+        clear()
+        list.addView(header(lg?.let { getString(R.string.hub_app_for, it.name) } ?: getString(R.string.hub_app_all)))
+        val chosen = SportsHub.ownApp(this, lg?.key)
+        val pick = { pkg: String? ->
+            SportsHub.setApp(this, lg?.key, pkg)
+            onBackPressedQuietly()
+        }
+        list.addView(row(getString(if (lg == null) R.string.hub_app_none else R.string.hub_app_same), if (chosen == null) getString(R.string.hub_chosen) else "") { pick(null) })
+        apps().forEach { (pkg, info) ->
+            list.addView(row(info.loadLabel(packageManager).toString(), if (pkg == chosen) getString(R.string.hub_chosen) else "", icon = info) { pick(pkg) })
+        }
+    }
+
+    private fun onBackPressedQuietly() {
+        if (stack.isNotEmpty()) { page(stack.removeAt(stack.size - 1)); focusList() }
+    }
+
+    /** Watch on: the apps for this game, then following its teams and putting it on Cue. */
+    private fun watchPage(g: SportsGame) {
+        clear()
+        val lg = SportsHub.league(g.league)
+        list.addView(text(hubTitle(g), 24f, bold = true).apply { setPadding(dp(8), dp(12), dp(8), 0) })
+        list.addView(note(listOfNotNull(sub(g).toString(), g.channels.joinToString(", ").ifEmpty { null }).joinToString(" · ")))
+        val watch = hubWatch(g.channels, SportsHub.app(this, g.league)) { launchIntent(it) != null }
+        watch.forEach { (pkg, channel) ->
+            list.addView(row(getString(R.string.hub_watch_on, appName(pkg) ?: pkg), channel ?: getString(R.string.hub_your_pick), icon = resolve(pkg)) {
+                open(pkg)
+            })
+        }
+        if (watch.isEmpty()) list.addView(note(getString(R.string.hub_no_app, lg?.name ?: "")))
+        lg?.let { list.addView(row(getString(R.string.hub_app_for, it.name), appName(SportsHub.ownApp(this, it.key)) ?: "›") { push { appsPage(it) } }) }
+        // Follow either team, so its games come to My teams and to Cue.
+        val (sport, league) = g.league.split('/', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+        val followed = CueSports.followed(this)
+        if (g.name == null) listOfNotNull(g.away, g.home).forEach { s ->
+            val on = followed.any { it.sport == sport && it.league == league && it.teamId == s.id }
+            list.addView(row(getString(R.string.hub_follow, s.name), if (on) getString(R.string.hub_following) else "", s.logo) {
+                if (on) CueSports.unfollow(this, sport, league, s.id)
+                else CueSports.follow(this, sport, league, CueSports.Team(s.id, s.name, s.abbreviation, s.logo))
+                CueSports.start(this)
+                today = null
+                page { watchPage(g) }
+                focusList()
+            })
+        }
+        if (g.state != "post") {
+            val pinned = CueSports.pinned(this).any { it.eventId == g.id }
+            list.addView(row(getString(R.string.hub_on_cue), getString(if (pinned) R.string.hub_on else R.string.hub_off)) {
+                if (pinned) CueSports.unpinGame(this, g.id)
+                else CueSports.pinGame(this, CueSports.NowGame(sport, league, lg?.name ?: league, g.id, hubTitle(g), g.away?.logo ?: g.logo,
+                    g.home?.logo, g.state == "in", g.start, name = CueSports.label(this, g)))
+                CueSports.start(this)
+                page { watchPage(g) }
+                focusList()
+            })
+        }
+    }
+
+    // ---------- rows ----------
+
+    private fun text(s: CharSequence, size: Float, bold: Boolean = false, alpha: Float = 1f) = TextView(this).apply {
+        text = s
+        textSize = size
+        setTextColor(Color.WHITE)
+        this.alpha = alpha
+        typeface = Typeface.create(if (bold) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }
+
+    private fun header(s: String) = text(s.uppercase(Locale.getDefault()), 14f, bold = true, alpha = 0.6f).apply {
+        setPadding(dp(8), dp(18), dp(8), dp(6))
+    }
+
+    private fun note(s: String) = text(s, 17f, alpha = 0.8f).apply {
+        maxLines = 4
+        setPadding(dp(8), dp(10), dp(8), dp(10))
+    }
+
+    /** A card the cursor can land on: it lifts and lights when selected. */
+    private fun card(onClick: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        isFocusable = true
+        minimumHeight = dp(60)
+        setPadding(dp(16), dp(10), dp(16), dp(10))
+        val bg = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(CARD) }
+        background = bg
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
+        setOnFocusChangeListener { v, has ->
+            bg.setColor(if (has) CARD_LIT else CARD)
+            bg.setStroke(if (has) dp(2) else 0, Color.WHITE)
+            v.animate().scaleX(if (has) 1.015f else 1f).scaleY(if (has) 1.015f else 1f).setDuration(140).start()
+        }
+        setOnClickListener { onClick() }
+    }
+
+    private fun row(title: String, value: String, logo: String? = null, icon: ResolveInfo? = null, onClick: () -> Unit) = card(onClick).apply {
+        if (logo != null) addView(logoView(logo), LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(14) })
+        if (icon != null) addView(ImageView(context).apply { setImageDrawable(icon.loadIcon(packageManager)) },
+            LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(14) })
+        addView(text(title, 18f), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (value.isNotEmpty()) addView(text(value, 15f, alpha = 0.7f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(16) })
+    }
+
+    /** A game: both logos, who plays (and the score), when or how far along, and who shows it. */
+    private fun gameRow(g: SportsGame) = card { push { watchPage(g) } }.apply {
+        val pics = if (g.name == null && (g.away?.logo != null || g.home?.logo != null)) listOf(g.away?.logo, g.home?.logo) else listOf(g.logo)
+        pics.forEach { url ->
+            addView(if (url != null) logoView(url) else View(context), LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(10) })
+        }
+        val words = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(text(hubTitle(g), 19f, bold = g.state == "in"))
+            addView(text(sub(g), 15f, alpha = 0.75f))
+        }
+        addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(4) })
+        if (g.channels.isNotEmpty()) addView(text(g.channels.take(2).joinToString(" · "), 15f, alpha = 0.7f),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(16) })
+    }
+
+    /** "LIVE · 3rd · 8:12 · NFL", "Today 8:20 PM · NFL", or "Final · NFL". */
+    private fun sub(g: SportsGame): CharSequence {
+        val league = SportsHub.league(g.league)?.name
+        val zone = ZoneId.systemDefault()
+        val state = when {
+            g.state == "in" -> getString(R.string.hub_live_badge) + " · " + (if (g.name != null) g.shortDetail else sportsDetail(g.shortDetail))
+            g.state == "pre" -> "${dayName(hubDay(g, zone))} ${CueSports.clock(this, g.start)}"
+            g.completed && g.name == null -> getString(R.string.isl_sports_final)
+            else -> g.shortDetail
+        }
+        val s = SpannableString(listOfNotNull(state, league).joinToString(" · "))
+        if (g.state == "in") s.setSpan(ForegroundColorSpan(LIVE), 0, getString(R.string.hub_live_badge).length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return s
+    }
+
+    private fun dayName(d: LocalDate): String {
+        val today = LocalDate.now(ZoneId.systemDefault())
+        return when (d) {
+            today -> getString(R.string.hub_day_today)
+            today.plusDays(1) -> getString(R.string.hub_day_tomorrow)
+            else -> DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEMMMd"),
+                d.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()).toString()
+        }
+    }
+
+    // ---------- apps ----------
+
+    /** Every app the TV can open, by name, without Andromeda itself. */
+    private fun apps(): List<Pair<String, ResolveInfo>> {
+        val pm = packageManager
+        val found = listOf(Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER).flatMap { c ->
+            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(c), 0)
+        }
+        return found.map { it.activityInfo.packageName to it }.filter { it.first != packageName }.distinctBy { it.first }
+            .sortedBy { it.second.loadLabel(pm).toString().lowercase(Locale.getDefault()) }
+    }
+
+    private fun resolve(pkg: String): ResolveInfo? = launchIntent(pkg)?.let { packageManager.resolveActivity(it, 0) }
+
+    private fun appName(pkg: String?): String? = pkg?.let {
+        try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(it, 0)).toString() } catch (e: Exception) { null }
+    }
+
+    private fun launchIntent(pkg: String): Intent? =
+        packageManager.getLeanbackLaunchIntentForPackage(pkg) ?: packageManager.getLaunchIntentForPackage(pkg)
+
+    private fun open(pkg: String) {
+        val i = launchIntent(pkg) ?: return toast(getString(R.string.hub_app_gone))
+        try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { toast(getString(R.string.hub_app_gone)) }
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+
+    // ---------- logos ----------
+
+    private fun logoView(url: String) = ImageView(this).apply {
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        tag = url
+        logos.get(url)?.let { setImageBitmap(it); return@apply }
+        if (url in failedLogos) return@apply
+        val px = dp(72)
+        logoIo.execute {
+            val b = try { fetchLogo(url, px) } catch (e: Exception) { null }
+            ui.post {
+                if (b == null) failedLogos += url else logos.put(url, b)
+                if (b != null && tag == url && !isDestroyed) setImageBitmap(b)
+            }
+        }
+    }
+
+    /** ESPN's 500 px logo, scaled down to about [px] so a long list stays light. */
+    private fun fetchLogo(url: String, px: Int): Bitmap? {
+        val c = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 5000
+            readTimeout = 5000
+            setRequestProperty("User-Agent", "tvhome-cue")
+        }
+        val bytes = try { c.inputStream.use { it.readBytes() } } finally { c.disconnect() }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= px) sample *= 2
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+
+    companion object {
+        /** Which tab opens first: 0 Live now, 1 Today, 2 My teams, 3 Leagues, 4 Settings. */
+        const val EXTRA_TAB = "tab"
+        private const val BACKGROUND = 0xF20A0E1C.toInt() // deep space blue, a little of the home screen shows through
+        private const val CARD = 0x17FFFFFF
+        private const val CARD_LIT = 0x38FFFFFF
+        private const val LIVE = 0xFFFF5A5F.toInt()
+        private const val INK_DARK = 0xFF10131F.toInt()
+    }
+}
