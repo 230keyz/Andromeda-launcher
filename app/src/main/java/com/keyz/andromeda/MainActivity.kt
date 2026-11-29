@@ -622,6 +622,9 @@ class MainActivity : Activity() {
         checkUpdate(force = false)
         Bing.onChanged = bingChanged
         Bing.refresh(applicationContext, prefs)
+        io.execute {
+            if (installBundledPack(applicationContext, packDir())) ui.post { if (!isDestroyed) refreshPackPage?.invoke() }
+        }
         Wallhaven.onChanged = wallhavenChanged
         Wallhaven.refresh(applicationContext, prefs, photoEvery())
         ui.post { updateBadge() } // after layout, so the icon has its size
