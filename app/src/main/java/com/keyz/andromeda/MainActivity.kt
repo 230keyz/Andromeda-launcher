@@ -7230,9 +7230,11 @@ class MainActivity : Activity() {
                 if (load) {
                     SettingsTransfer.restore(prefs, SettingsTransfer.load(file), extras)
                     SettingsTransfer.loadPictures(this, file)
+                    Xtream.loadBackup(this, file)
                 } else {
                     SettingsTransfer.save(file, snapshot + mapOf("row_extras" to extras, "row_apps" to list.map { it.pkg }.toSet()))
                     SettingsTransfer.savePictures(this, file)
+                    Xtream.saveBackup(this, file)
                 }
                 file.path
             }
