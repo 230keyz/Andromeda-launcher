@@ -168,4 +168,14 @@ class SportsHubTest {
     @Test fun fullQualityFirst() = assertEquals(listOf("NFL 07: 1pm Giants at Colts", "NFL SD 07: 1pm Giants at Colts"),
         hubGameChannels(listOf("NFL SD 07: 1pm Giants at Colts", "FOX (WXXA) Albany NY", "NFL 07: 1pm Giants at Colts"),
             listOf("Giants", "Colts")) { it })
+
+    // ---------- my teams by league ----------
+
+    @Test fun sameNumberInAnotherLeagueIsNotMyTeam() {
+        val now = at(2026, 11, 29, 15)
+        val nfl = game("titans", "pre", now + day)
+        val mlb = SportsGame("yanks", "baseball/mlb", now + day, "pre", false, "", "", SportsSide("2", "NYY", "Yankees", "", null),
+            SportsSide("9", "BOS", "Red Sox", "", null))
+        assertEquals(listOf("yanks"), hubTeamGames(listOf(nfl, mlb), "2", now, league = "baseball/mlb").map { it.id })
+    }
 }

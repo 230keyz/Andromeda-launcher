@@ -345,20 +345,46 @@ class SportsHubActivity : Activity() {
         SportsHub.teams(this) { l ->
             if (t != token || isDestroyed) return@teams
             showStatus(l)
-            clear()
-            val now = System.currentTimeMillis()
-            // The team with the soonest game first, so tonight's game is at the top.
-            teams.map { it to hubTeamGames(l.games, it.teamId, now) }
-                .sortedBy { (_, g) -> g.firstOrNull { it.state != "post" }?.start ?: Long.MAX_VALUE }
-                .forEach { (team, games) ->
-                    list.addView(header(team.name))
-                    if (games.isEmpty()) list.addView(note(getString(if (l.failed) R.string.hub_offline_long else R.string.hub_team_none)))
-                    games.forEach { list.addView(gameRow(it)) }
-                }
+            drawTeams(teams, l)
             list.addView(row(getString(R.string.hub_change_teams), "›") { push { sportsPage() } })
             keepFocus()
             again(l.games)
         }
+    }
+
+    /** Teams opened on My teams (by "sport/league/id"); the rest show one line each. */
+    private val openTeams = HashSet<String>()
+
+    /** My teams, A to Z: one row per team with its next game; OK opens it to its last result and next games. */
+    private fun drawTeams(teams: List<FollowedTeam>, l: SportsHub.Load, focusKey: String? = null) {
+        clear()
+        val now = System.currentTimeMillis()
+        var target: View? = null
+        teams.sortedBy { it.name.lowercase(Locale.getDefault()) }.forEach { team ->
+            val key = "${team.sport}/${team.league}/${team.teamId}"
+            val games = hubTeamGames(l.games, team.teamId, now, league = "${team.sport}/${team.league}")
+            val open = key in openTeams
+            val logo = games.firstNotNullOfOrNull { g -> listOfNotNull(g.away, g.home).firstOrNull { it.id == team.teamId }?.logo }
+            val live = games.firstOrNull { it.state == "in" }
+            val next = games.firstOrNull { it.state == "pre" }
+            val about = when {
+                live != null -> getString(R.string.hub_live_badge) + " · " + hubTitle(live)
+                next != null -> sub(next).toString()
+                games.isNotEmpty() -> hubTitle(games.last())
+                else -> getString(if (l.failed) R.string.hub_offline else R.string.hub_team_quiet)
+            }
+            val v = row(team.name, about + if (open) "  ▾" else "  ▸", logo) {
+                if (!openTeams.add(key)) openTeams.remove(key)
+                drawTeams(teams, l, key)
+            }
+            if (key == focusKey) target = v
+            list.addView(v)
+            if (open) {
+                if (games.isEmpty()) list.addView(note(getString(if (l.failed) R.string.hub_offline_long else R.string.hub_team_none)))
+                games.forEach { list.addView(gameRow(it).apply { setPadding(paddingLeft + dp(32), paddingTop, paddingRight, paddingBottom) }) }
+            }
+        }
+        target?.let { v -> list.post { v.requestFocus() } }
     }
 
     private fun leaguesPage() {

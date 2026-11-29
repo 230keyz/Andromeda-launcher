@@ -76,4 +76,5 @@
     <string name="hub_game_channels">Game channels</string>
     <string name="hub_play_in">Play in %1$s</string>
     <string name="hub_n_game_channels">%1$d game channels</string>
+    <string name="hub_team_quiet">No games soon</string>
 </resources>

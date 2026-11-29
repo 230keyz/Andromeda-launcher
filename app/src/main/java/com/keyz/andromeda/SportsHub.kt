@@ -289,8 +289,9 @@ internal fun hubByDay(games: List<SportsGame>, from: LocalDate, zone: ZoneId): L
  * One team's games for My teams: its last result (from the past week), the game on now, and its next [next] games
  * (within 30 days), in time order.
  */
-internal fun hubTeamGames(games: List<SportsGame>, teamId: String, now: Long, next: Int = 3): List<SportsGame> {
-    val mine = games.filter { it.away?.id == teamId || it.home?.id == teamId }
+internal fun hubTeamGames(games: List<SportsGame>, teamId: String, now: Long, next: Int = 3, league: String? = null): List<SportsGame> {
+    // ESPN numbers teams per league: the Yankees and the Titans are both 10, so the league must match too.
+    val mine = games.filter { (league == null || it.league == league) && (it.away?.id == teamId || it.home?.id == teamId) }
     val last = mine.filter { it.state == "post" && it.completed && now - it.start < 7 * 24 * 3_600_000L }.maxByOrNull { it.start }
     val live = mine.filter { it.state == "in" }
     val coming = mine.filter { it.state == "pre" && it.start - now < 30 * 24 * 3_600_000L }.sortedBy { it.start }.take(next)
