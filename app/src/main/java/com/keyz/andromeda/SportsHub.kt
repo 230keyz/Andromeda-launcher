@@ -171,7 +171,7 @@ internal object SportsHub {
         else days.map { d -> "day:${l.key}:$d" to { CueSports.day(l, d) } }
 
     /**
-     * Runs [jobs] eight at a time on a thread of its own, saving each answer and using the saved one when a job fails.
+     * Runs [jobs] four at a time on a thread of its own, saving each answer and using the saved one when a job fails.
      * When some jobs have a saved answer, [done] first gets those right away ([Load.early]), then the fresh ones, so a
      * page shows at once instead of waiting on every request. A team's schedule saved in the last three hours is used
      * as it is (today's scoreboards, asked every time, carry the live scores).
@@ -179,6 +179,8 @@ internal object SportsHub {
     private fun run(ctx: Context, jobs: List<Pair<String, () -> List<SportsGame>?>>, done: (Load) -> Unit) {
         val app = ctx.applicationContext
         Thread {
+            // Below the screen: on a slow TV box this work must never starve the remote's key presses.
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
             val now = System.currentTimeMillis()
             val kept = jobs.map { (key, _) -> saved(app, key) }
             val have = kept.filterNotNull()
@@ -187,7 +189,9 @@ internal object SportsHub {
                 val oldest = have.minOf { it.first }
                 main.post { done(Load(games, oldest, false, early = true)) }
             }
-            val pool = Executors.newFixedThreadPool(8)
+            val pool = Executors.newFixedThreadPool(4) { r ->
+                Thread { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); r.run() }
+            }
             val answers = try {
                 pool.invokeAll(jobs.mapIndexed { i, (key, job) ->
                     Callable {

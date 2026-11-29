@@ -28,6 +28,8 @@ internal object TvGuide {
         kept?.takeIf { System.currentTimeMillis() - keptAt < 10 * 60_000L }?.let { return done(it) }
         val app = ctx.applicationContext
         Thread {
+            // Below the screen: on a slow TV box this work must never starve the remote's key presses.
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
             val list = read(app)
             kept = list
             keptAt = System.currentTimeMillis()
