@@ -78,4 +78,20 @@
     <string name="hub_n_game_channels">%1$d game channels</string>
     <string name="hub_team_quiet">No games soon</string>
     <string name="hub_unfollow_again">Press OK again to unfollow</string>
+    <string name="hub_no_tiles">None of your apps share a channel for this game yet. Add its channel to your IPTV app\'s Favorites and it shows here.</string>
+    <string name="hub_playlist">Your playlist (Xtream)</string>
+    <string name="hub_playlist_set">Set</string>
+    <string name="hub_playlist_unset">Not set ›</string>
+    <string name="hub_playlist_short">Your playlist</string>
+    <string name="hub_play_playlist">Play · %1$s</string>
+    <string name="hub_playlist_about">Type the same server, username and password your IPTV app uses. The hub then finds each game\'s own channels in your playlist. They stay on this TV and are never in a settings export.</string>
+    <string name="hub_xt_server">Server</string>
+    <string name="hub_xt_user">Username</string>
+    <string name="hub_xt_pass">Password</string>
+    <string name="hub_xt_type">Press OK to type ›</string>
+    <string name="hub_xt_check">Check my playlist</string>
+    <string name="hub_xt_found">Found %1$d channels in your playlist</string>
+    <string name="hub_xt_failed">Couldn\'t read your playlist. Check the server, username and password.</string>
+    <string name="hub_xt_remove">Remove playlist</string>
+    <string name="hub_no_player">No app on this TV could play that channel.</string>
 </resources>

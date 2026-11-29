@@ -183,4 +183,10 @@ class SportsHubTest {
         assertEquals("https://a.espncdn.com/i/teamlogos/mlb/500/nyy.png", hubTeamLogo("baseball", "mlb", "NYY", "10"))
     @Test fun collegeLogoByNumber() =
         assertEquals("https://a.espncdn.com/i/teamlogos/ncaa/500/183.png", hubTeamLogo("basketball", "mens-college-basketball", "SYR", "183"))
+
+    // ---------- playlist ----------
+
+    @Test fun serverGetsAScheme() = assertEquals("http://myhost.tv:8080", hubXtreamServer(" myhost.tv:8080/ "))
+    @Test fun serverDropsThePath() = assertEquals("https://myhost.tv", hubXtreamServer("https://myhost.tv/get.php?username=a&password=b"))
+    @Test fun emptyServerStaysEmpty() = assertEquals("", hubXtreamServer("  "))
 }
