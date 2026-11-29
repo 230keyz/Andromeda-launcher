@@ -119,6 +119,8 @@ class SportsHubActivity : Activity() {
             addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(16) })
         })
         if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
+        // The TV guide's channels, for one-press Watch; usually here long before the games.
+        TvGuide.channels(this) {}
         tab = intent.getIntExtra(EXTRA_TAB, 0).coerceIn(0, tabs.size - 1)
         showTab()
         tabs[tab].requestFocus()
@@ -396,7 +398,23 @@ class SportsHubActivity : Activity() {
             push { appsPage(null) }
         })
         list.addView(row(getString(R.string.hub_app_league), "›") { push { appLeaguesPage() } })
+        list.addView(row(getString(R.string.hub_found), "›") { push { foundPage() } })
         list.addView(note(getString(R.string.hub_about)))
+    }
+
+    /** The channels this TV's guide shares, by app: what one-press Watch can open. */
+    private fun foundPage() {
+        val t = token
+        clear()
+        list.addView(header(getString(R.string.hub_found)))
+        TvGuide.channels(this) { all ->
+            if (t != token || isDestroyed) return@channels
+            if (all.isEmpty()) return@channels list.addView(note(getString(R.string.hub_found_none)))
+            all.groupBy { it.pkg }.forEach { (pkg, chans) ->
+                list.addView(header(getString(R.string.hub_found_app, appName(pkg) ?: pkg, chans.size)))
+                chans.take(200).forEach { ch -> list.addView(row(ch.name, "", icon = resolve(pkg)) { start(ch.intent) }) }
+            }
+        }
     }
 
     /** Your teams, 1: the sports. */
@@ -493,13 +511,48 @@ class SportsHubActivity : Activity() {
         val lg = SportsHub.league(g.league)
         list.addView(text(hubTitle(g), 24f, bold = true).apply { setPadding(dp(8), dp(12), dp(8), 0) })
         list.addView(note(listOfNotNull(sub(g).toString(), g.channels.joinToString(", ").ifEmpty { null }).joinToString(" · ")))
-        val watch = hubWatch(g.channels, SportsHub.app(this, g.league)) { launchIntent(it) != null }
-        watch.forEach { (pkg, channel) ->
-            list.addView(row(getString(R.string.hub_watch_on, appName(pkg) ?: pkg), channel ?: getString(R.string.hub_your_pick), icon = resolve(pkg)) {
+        val t = token
+        val picked = SportsHub.app(this, g.league)?.takeIf { launchIntent(it) != null }
+        // The game itself in the TV's guide, when an app shares its guide: found after the page is up, so it goes first.
+        val guideAt = list.childCount
+        val teams = listOfNotNull(g.away?.name, g.home?.name)
+        if (teams.size == 2) Thread {
+            val shows = TvGuide.shows(applicationContext, g.start, teams)
+            ui.post {
+                if (t != token || isDestroyed || shows.isEmpty()) return@post
+                list.addView(header(getString(R.string.hub_in_guide)), guideAt)
+                shows.forEachIndexed { i, sh ->
+                    list.addView(row(sh.title, "${sh.channel.name} · ${appName(sh.channel.pkg) ?: ""}", icon = resolve(sh.channel.pkg)) {
+                        start(sh.channel.intent)
+                    }, guideAt + 1 + i)
+                }
+            }
+        }.start()
+        // Every channel ESPN lists, each with every way this TV has to open it.
+        if (g.channels.isNotEmpty()) list.addView(header(getString(R.string.hub_channels)))
+        var any = false
+        g.channels.forEach { ch ->
+            hubGuideMatches(listOf(ch), TvGuide.known(), { it.name }, { it.pkg }, picked).forEach { (_, gc) ->
+                any = true
+                list.addView(row(getString(R.string.hub_channel_in, gc.name, appName(gc.pkg) ?: gc.pkg), getString(R.string.hub_open_channel),
+                    icon = resolve(gc.pkg)) { start(gc.intent) })
+            }
+            hubChannelPackages(ch).firstOrNull { launchIntent(it) != null }?.let { pkg ->
+                any = true
+                list.addView(row(getString(R.string.hub_watch_on, appName(pkg) ?: pkg), ch, icon = resolve(pkg)) { open(pkg) })
+            }
+        }
+        // The user's own app: opens it, and says which channel to look for when it could not go straight there.
+        picked?.let { pkg ->
+            val look = g.channels.firstOrNull()
+            list.addView(row(getString(R.string.hub_watch_on, appName(pkg) ?: pkg),
+                look?.let { getString(R.string.hub_look_for, it) } ?: getString(R.string.hub_your_pick), icon = resolve(pkg)) {
+                look?.let { toast(getString(R.string.hub_look_for, it)) }
                 open(pkg)
             })
+            any = true
         }
-        if (watch.isEmpty()) list.addView(note(getString(R.string.hub_no_app, lg?.name ?: "")))
+        if (!any) list.addView(note(getString(R.string.hub_no_app, lg?.name ?: "")))
         lg?.let { list.addView(row(getString(R.string.hub_app_for, it.name), appName(SportsHub.ownApp(this, it.key)) ?: "›") { push { appsPage(it) } }) }
         // Follow either team, so its games come to My teams and to Cue.
         val (sport, league) = g.league.split('/', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
@@ -577,7 +630,14 @@ class SportsHubActivity : Activity() {
     }
 
     /** A game: both logos, who plays (and the score), when or how far along, and who shows it. */
-    private fun gameRow(g: SportsGame) = card { push { watchPage(g) } }.apply {
+    /**
+     * A game. OK goes straight to its channel when the TV's guide has it (in the league's own app first), else to
+     * Watch on; holding OK always opens Watch on, with every way to watch it.
+     */
+    private fun gameRow(g: SportsGame) = card {
+        direct(g)?.let { (_, ch) -> start(ch.intent) } ?: push { watchPage(g) }
+    }.apply {
+        setOnLongClickListener { push { watchPage(g) }; true }
         val pics = if (g.name == null && (g.away?.logo != null || g.home?.logo != null)) listOf(g.away?.logo, g.home?.logo) else listOf(g.logo)
         pics.forEach { url ->
             addView(if (url != null) logoView(url) else View(context), LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(10) })
@@ -588,9 +648,15 @@ class SportsHubActivity : Activity() {
             addView(text(sub(g), 15f, alpha = 0.75f))
         }
         addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(4) })
-        if (g.channels.isNotEmpty()) addView(text(g.channels.take(2).joinToString(" · "), 15f, alpha = 0.7f),
+        val side = direct(g)?.let { (net, ch) -> "▶ $net · ${appName(ch.pkg) ?: ch.pkg}" } ?: g.channels.take(2).joinToString(" · ")
+        if (side.isNotEmpty()) addView(text(side, 15f, alpha = 0.75f),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(16) })
     }
+
+    /** The channel one press opens: the first of the game's channels the guide has, the league's own app first. */
+    private fun direct(g: SportsGame): Pair<String, TvGuide.Channel>? =
+        if (g.state == "post") null
+        else hubGuideMatches(g.channels, TvGuide.known(), { it.name }, { it.pkg }, SportsHub.app(this, g.league)).firstOrNull()
 
     /** "LIVE · 3rd · 8:12 · NFL", "Today 8:20 PM · NFL", or "Final · NFL". */
     private fun sub(g: SportsGame): CharSequence {
@@ -641,6 +707,10 @@ class SportsHubActivity : Activity() {
     private fun open(pkg: String) {
         val i = launchIntent(pkg) ?: return toast(getString(R.string.hub_app_gone))
         try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { toast(getString(R.string.hub_app_gone)) }
+    }
+
+    private fun start(i: Intent) {
+        try { startActivity(i) } catch (e: Exception) { toast(getString(R.string.hub_app_gone)) }
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
