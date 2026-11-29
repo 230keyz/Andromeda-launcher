@@ -11,7 +11,7 @@ import java.io.IOException
 
 /** Version 1 transfers portable preferences only. Missing supported keys return to Plume defaults. */
 internal object SettingsTransfer {
-    private const val LIMIT = 65_536
+    private const val LIMIT = 262_144
     private val choices = mapOf(
         "theme" to setOf("light", "dark", "wallpaper", "auto"),
         "glass_style" to setOf("off", "frosted", "clear"),
@@ -31,10 +31,12 @@ internal object SettingsTransfer {
         "wx_unit" to setOf("c", "f"),
     )
     // Backups record the source TV's apps and defaults so row_hidden keeps its meaning on another TV.
-    private val switches = setOf("glass", "colour_icons", "app_anim", "row_drop", "cw_colour", "geo_manual", "extras_moved", "all_apps_mobile", "row_fade")
+    private val switches = setOf("glass", "colour_icons", "app_anim", "row_drop", "cw_colour", "geo_manual", "extras_moved", "all_apps_mobile", "row_fade", "icon_lookalike", "video_stream")
     private val clockFormats = ClockFormat.entries.associateBy { it.key }
     private val keys = choices.keys + switches + clockFormats.keys + setOf("order", "row_hidden", "row_extras", "row_apps", "cw_off", "row_name", "top_bar",
-        "wp_every", "geo_city", "geo_lat", "geo_lon", "icon_pack")
+        "wp_every", "geo_city", "geo_lat", "geo_lon", "icon_pack",
+        "wp_dark", "wp_light", "icon_borrow", "saved_themes")
+    private val borrow = Regex("[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+=[A-Za-z0-9_.]+\\|[A-Za-z_][A-Za-z0-9_]*")
     private val pkg = Regex("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+")
 
     @Suppress("DEPRECATION")
@@ -60,7 +62,7 @@ internal object SettingsTransfer {
                     value
                 }
                 key in switches -> { require(value is Boolean) { "Invalid $key" }; value }
-                key == "icon_pack" -> { require(value is String && value.length <= 255 && pkg.matches(value)) { "Invalid $key" }; value }
+                key == "icon_pack" -> { require(value is String && value.length <= 1024 && value.split(',').all { pkg.matches(it) }) { "Invalid $key" }; value }
                 key in clockFormats -> {
                     require(value is String && clockFormats.getValue(key).accepts(value)) { "Invalid $key" }
                     value
@@ -75,6 +77,14 @@ internal object SettingsTransfer {
                 key == "wp_every" -> {
                     require(value is Number && value.toDouble() in setOf(1.0, 5.0, 10.0, 15.0, 30.0, 60.0, 1440.0, 10080.0, 43200.0)) { "Invalid $key" }
                     value.toInt()
+                }
+                key == "icon_borrow" -> {
+                    require(value is Collection<*> && value.size <= 512 && value.all { it is String && it.length <= 512 && borrow.matches(it) }) { "Invalid $key" }
+                    value.filterIsInstance<String>().toSet()
+                }
+                key == "saved_themes" -> {
+                    require(value is String && value.length <= 131_072 && value.trim().let { it.startsWith("[") && it.endsWith("]") }) { "Invalid $key" }
+                    value
                 }
                 key in setOf("row_hidden", "row_extras", "row_apps", "cw_off") -> {
                     require(value is Collection<*> && value.size <= 512 && value.all { it is String && pkg.matches(it) }) { "Invalid $key" }
@@ -140,6 +150,29 @@ internal object SettingsTransfer {
         catch (e: Exception) { atomic.failWrite(stream); throw e }
     }
 
+    /**
+     * Pictures the person uploaded for apps (AppPictures) go next to the settings file, in app-pictures/, so a
+     * restore brings back custom icons and banners too. Loading only takes PNGs named like the ones saved.
+     */
+    fun savePictures(context: Context, backup: File) {
+        val from = File(context.filesDir, "app-pictures")
+        val to = File(backup.parentFile, "app-pictures")
+        to.listFiles()?.forEach { it.delete() }
+        val files = from.listFiles()?.filter { picture.matches(it.name) }.orEmpty()
+        if (files.isEmpty()) return
+        if (!to.isDirectory && !to.mkdirs()) throw IOException("Cannot create picture backup folder")
+        files.forEach { it.copyTo(File(to, it.name), overwrite = true) }
+    }
+
+    fun loadPictures(context: Context, backup: File) {
+        val from = File(backup.parentFile, "app-pictures")
+        val files = from.listFiles()?.filter { picture.matches(it.name) && it.length() in 1..8_000_000L } ?: return
+        val to = File(context.filesDir, "app-pictures").apply { mkdirs() }
+        files.forEach { it.copyTo(File(to, it.name), overwrite = true) }
+    }
+
+    private val picture = Regex("[A-Za-z0-9_.]+-(icon|banner)\\.png")
+
     fun load(file: File): Map<String, Any> = AtomicFile(file).openRead().use { input ->
         val bytes = ByteArray(LIMIT + 1)
         var size = 0
@@ -168,7 +201,7 @@ internal object SettingsTransfer {
         val before = prefs.all.filterKeys { it in keys || it == "geo_time" || it == "wx_time" }
         fun write(values: Map<String, *>): Boolean {
             val edit = prefs.edit()
-            (keys + setOf("geo_time", "wx_time")).forEach { edit.remove(it) }
+            (keys + setOf("geo_time", "wx_time")).forEach { if (it != "saved_themes" || it in values) edit.remove(it) }
             for ((key, value) in values) when (value) {
                 is String -> edit.putString(key, value)
                 is Boolean -> edit.putBoolean(key, value)

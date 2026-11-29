@@ -1,6 +1,6 @@
 # Changelog
 
-Plume shows the section for its own version in **Plume settings → Updates** after an update.
+Andromeda shows the section for its own version in **Plume settings → Updates** after an update.
 After an update, a card on the home screen shows the first 6 entries. Put the 6 most interesting changes first. Put small fixes last, as plain lines.
 The build stops if `versionName` has no section here.
 
@@ -13,6 +13,19 @@ Write every entry in ASD-STE100 Simplified Technical English:
 - Start each entry with "- ". Plume shows each entry as one item. It removes `**` marks.
 
 Put changes that are not released under `## Unreleased`. Rename that heading to the version number when you release.
+
+## 1.0.0
+
+### New
+- **Andromeda Launcher 1.0.0.** The first version with its own name and number.
+- **Updates keep your settings.** Every new build installs over the old one. Your themes and icons stay.
+- **My themes.** Save your look and switch between saved looks. Find it in **Wallpaper**.
+- **Mix icon packs.** Pick more than one pack. Each app uses the first pack that has its icon.
+- **Matching icons.** Apps that no pack covers get an icon in the style of your pack.
+- **Use another app's icon.** Hold OK on an app and pick any icon from your packs.
+- **Backup** now saves your themes, icon choices, wallpaper and app pictures.
+- Live wallpapers play right away, in 1080p.
+- Banners with a coloured card float on the wallpaper like the others.
 
 ## 1.8
 

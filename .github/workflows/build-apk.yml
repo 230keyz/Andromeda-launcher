@@ -1,7 +1,8 @@
 # Builds the release APK on every change to main (or on demand from the Actions tab)
 # and saves it as a downloadable artifact named "Andromeda-apk".
-# Without keystore.properties the build is signed with a throwaway debug key, so to install
-# a newer test build over an older one, uninstall the old one first.
+# With the ANDROID_KEYSTORE_B64 and ANDROID_KEYSTORE_PASSWORD secrets set, every build is signed with the same
+# permanent key, so a new build installs over the old one (adb install -r) and keeps all settings.
+# Without them the build falls back to a throwaway debug key, and the old app has to be uninstalled first.
 name: Build APK
 
 on:
@@ -25,6 +26,16 @@ jobs:
           java-version: 17
 
       - uses: gradle/actions/setup-gradle@v5
+
+      - name: Permanent signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "::warning::No signing key secrets: this build uses a throwaway key"; exit 0; fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/andromeda-release.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=andromeda\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP/andromeda-release.jks" "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > keystore.properties
 
       - name: Release build
         run: ./gradlew assembleRelease
