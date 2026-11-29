@@ -1797,6 +1797,8 @@ class MainActivity : Activity() {
             Tile(getString(R.string.wall_collection), help = R.string.help_built_in, cover = R.drawable.wall_cover_collection, captionIcon = R.drawable.ms_landscape) { pickBuiltIn(forDark) },
             Tile(getString(R.string.aerial_views), cover = R.drawable.wall_cover_aerial, captionIcon = R.drawable.ms_movie) { pickVideoWallpaper(forDark) },
             Tile(getString(R.string.wall_automatic), cover = R.drawable.wall_cover_automatic, captionIcon = R.drawable.ms_shuffle) { pickAutomaticWallpaper(forDark) },
+            Tile(getString(R.string.my_themes), help = R.string.help_my_themes, cover = R.drawable.wall_cover_themes, captionIcon = R.drawable.ms_palette,
+                detail = Themes.names(prefs).size.let { resources.getQuantityString(R.plurals.n_themes, it, it) }) { pickThemes(forDark) },
         )
         val entry = when (focusOn) {
             getString(R.string.built_in) -> getString(R.string.wall_collection)
@@ -7559,6 +7561,49 @@ class MainActivity : Activity() {
 
     /** The bottom row's name: the user's own, else the one channel on, else Continue Watching. */
     private fun rowName() = prefs.getString("row_name", null).orEmpty().ifEmpty { autoRowName ?: getString(R.string.continue_watching) }
+
+    /** My themes: save the current look under a name, or go back to a saved one (see Themes). */
+    private fun pickThemes(forDark: Boolean, focus: Int = 0) {
+        val names = Themes.names(prefs)
+        showPage(getString(R.string.my_themes), listOf(page(getString(R.string.save_theme), "›") { saveTheme(forDark) }) +
+            names.map { name -> page(name, "›") { themeActions(forDark, name) } }, focus) { pickWallpaper(forDark, getString(R.string.my_themes)) }
+    }
+
+    /** A name box on top; the row under it saves straight away with a ready-made name, so no typing is needed. */
+    private fun saveTheme(forDark: Boolean) {
+        val taken = Themes.names(prefs).toSet()
+        val suggested = generateSequence(1) { it + 1 }.map { getString(R.string.theme_default_name, it) }.first { it !in taken }
+        fun store(name: String) {
+            val n = name.ifBlank { suggested }.take(40)
+            Themes.save(prefs, n)
+            toast(getString(R.string.theme_saved, n))
+            pickThemes(forDark, Themes.names(prefs).indexOf(n) + 1)
+        }
+        val field = textField("", getString(R.string.theme_name_hint), InputType.TYPE_TEXT_FLAG_CAP_WORDS, EditorInfo.IME_ACTION_DONE) { store(it) }
+        showPage(getString(R.string.save_theme), listOf(page(getString(R.string.save_theme_as, suggested)) { store(suggested) }),
+            top = field.parent as View) { pickThemes(forDark) }
+        settingsList.getChildAt(1).nextFocusUpId = field.id
+    }
+
+    private fun themeActions(forDark: Boolean, name: String) {
+        showPage(name, listOf(
+            page(getString(R.string.use_theme)) {
+                if (Themes.use(prefs, name)) {
+                    toast(getString(R.string.theme_in_use, name))
+                    recreate() // colours, wallpaper and the row are set up once per activity; this lands on the new home screen
+                }
+            },
+            page(getString(R.string.update_theme)) {
+                Themes.save(prefs, name)
+                toast(getString(R.string.theme_saved, name))
+                pickThemes(forDark, Themes.names(prefs).indexOf(name) + 1)
+            },
+            page(getString(R.string.delete_theme)) {
+                Themes.delete(prefs, name)
+                pickThemes(forDark)
+            },
+        )) { pickThemes(forDark, Themes.names(prefs).indexOf(name) + 1) }
+    }
 
     private fun pickRowName() {
         val field = textField(prefs.getString("row_name", null).orEmpty(), autoRowName ?: getString(R.string.continue_watching),

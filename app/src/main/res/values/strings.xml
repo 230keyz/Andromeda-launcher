@@ -379,6 +379,21 @@
     <string name="wallhaven_any_topic">Any topic</string>
     <string name="wallhaven_loading">Getting a picture from Wallhaven…</string>
     <string name="next_wallpaper">Next wallpaper</string>
+    <string name="my_themes">My themes</string>
+    <string name="help_my_themes">Save how your home screen looks, from the wallpaper to the apps row, icons, top icons and clock, and switch between your saved looks any time.</string>
+    <string name="save_theme">Save current look</string>
+    <string name="save_theme_as">Save as \"%1$s\"</string>
+    <string name="theme_name_hint">Or type a name and press OK</string>
+    <string name="theme_default_name">Theme %1$d</string>
+    <string name="theme_saved">Saved \"%1$s\"</string>
+    <string name="use_theme">Use this theme</string>
+    <string name="theme_in_use">Now using \"%1$s\"</string>
+    <string name="update_theme">Replace with current look</string>
+    <string name="delete_theme">Delete theme</string>
+    <plurals name="n_themes">
+        <item quantity="one">%d saved</item>
+        <item quantity="other">%d saved</item>
+    </plurals>
     <string name="video_stream">Play without downloading</string>
     <string name="video_stream_desc">Scenes play straight from the internet in 1080p. Nothing is saved, so it uses your connection the whole time it plays. Turn off to download each scene once.</string>
     <string name="video_streaming">Playing %1$s</string>
