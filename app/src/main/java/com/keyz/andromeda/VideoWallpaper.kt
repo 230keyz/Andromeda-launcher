@@ -2,7 +2,10 @@ package com.keyz.andromeda
 
 import android.content.Context
 import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaPlayer
+import android.os.Build
+import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import java.io.File
@@ -18,7 +21,8 @@ import java.util.zip.GZIPInputStream
  * from [stream]'s address when it gives one ("Play without downloading").
  */
 internal class VideoWallpaper(private val surface: SurfaceView, private val onFrame: () -> Unit, private val onError: () -> Unit,
-                              private val stream: (String) -> android.media.MediaDataSource? = { null }) : SurfaceHolder.Callback {
+                              private val stream: (String) -> android.media.MediaDataSource? = { null },
+                              private val matchRate: () -> Boolean = { false }) : SurfaceHolder.Callback {
     private var player: MediaPlayer? = null
     private var file: File? = null
     private var active = false
@@ -63,7 +67,7 @@ internal class VideoWallpaper(private val surface: SurfaceView, private val onFr
         val source = if (f.isFile || kept != null) null else stream(f.name) ?: return onError()
         try {
             player = MediaPlayer().also { p ->
-                p.setOnPreparedListener { it.isLooping = true; it.setVolume(0f, 0f); it.start() }
+                p.setOnPreparedListener { it.isLooping = true; it.setVolume(0f, 0f); hintFrameRate(it); it.start() }
                 p.setOnInfoListener { _, what, _ ->
                     if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { rendered = true; onFrame() }
                     false
@@ -79,7 +83,39 @@ internal class VideoWallpaper(private val surface: SurfaceView, private val onFr
         }
     }
 
-    private fun release() { player?.release(); player = null; rendered = false }
+    private fun release() {
+        if (player != null) clearFrameRate()
+        player?.release(); player = null; rendered = false
+    }
+
+    /**
+     * Tells the TV the video's own frame rate. Aerial scenes are mostly filmed at 24 or 25 frames a second; shown on a
+     * 60 Hz screen, frames are held for uneven times and a slow camera move judders. Where the TV can change its rate
+     * without a blink, it now does; with [matchRate] ("Smooth motion") it changes even if the screen blinks once.
+     */
+    private fun hintFrameRate(p: MediaPlayer) {
+        if (Build.VERSION.SDK_INT < 30) return
+        val fps = try {
+            p.trackInfo.firstOrNull { it.trackType == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_VIDEO }?.format?.let { f ->
+                if (!f.containsKey(MediaFormat.KEY_FRAME_RATE)) null
+                else try { f.getInteger(MediaFormat.KEY_FRAME_RATE).toFloat() } catch (_: ClassCastException) { f.getFloat(MediaFormat.KEY_FRAME_RATE) }
+            }
+        } catch (_: Exception) { null } ?: return
+        if (fps !in 10f..120f) return
+        val s = surface.holder.surface
+        if (!s.isValid) return
+        try {
+            if (Build.VERSION.SDK_INT >= 31) s.setFrameRate(fps, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+                if (matchRate()) Surface.CHANGE_FRAME_RATE_ALWAYS else Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS)
+            else s.setFrameRate(fps, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+        } catch (_: Exception) {}
+    }
+
+    private fun clearFrameRate() {
+        if (Build.VERSION.SDK_INT < 30) return
+        val s = surface.holder.surface
+        if (s.isValid) try { s.setFrameRate(0f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT) } catch (_: Exception) {}
+    }
 }
 
 /** Reject mislabeled files and videos outside the TV wallpaper size limit. */

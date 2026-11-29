@@ -31,7 +31,7 @@ internal object SettingsTransfer {
         "wx_unit" to setOf("c", "f"),
     )
     // Backups record the source TV's apps and defaults so row_hidden keeps its meaning on another TV.
-    private val switches = setOf("glass", "colour_icons", "app_anim", "row_drop", "cw_colour", "geo_manual", "extras_moved", "all_apps_mobile", "row_fade", "icon_lookalike", "video_stream")
+    private val switches = setOf("glass", "colour_icons", "app_anim", "row_drop", "cw_colour", "geo_manual", "extras_moved", "all_apps_mobile", "row_fade", "icon_lookalike", "video_stream", "video_match_rate")
     private val clockFormats = ClockFormat.entries.associateBy { it.key }
     private val keys = choices.keys + switches + clockFormats.keys + setOf("order", "row_hidden", "row_extras", "row_apps", "cw_off", "row_name", "top_bar",
         "wp_every", "geo_city", "geo_lat", "geo_lon", "icon_pack",

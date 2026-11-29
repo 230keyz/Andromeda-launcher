@@ -461,7 +461,8 @@ class MainActivity : Activity() {
             // The still picture fades into the moving video once its first frame is on screen.
             { findViewById<ImageView>(R.id.wallpaper).animate().alpha(0f).setDuration(450).start() },
             { findViewById<ImageView>(R.id.wallpaper).apply { animate().cancel(); alpha = 1f }; if (resumed) toast(getString(R.string.video_cannot_play), long = true) },
-            { name -> if (streamVideos()) videoScenes(this).firstOrNull { it.file == name }?.let { HttpMediaSource(it.url, SceneCache.entry(this, it.file), readAhead = true) } else null })
+            { name -> if (streamVideos()) videoScenes(this).firstOrNull { it.file == name }?.let { HttpMediaSource(it.url, SceneCache.entry(this, it.file), readAhead = true) } else null },
+            { prefs.getBoolean("video_match_rate", false) })
         for (id in intArrayOf(R.id.appScroll, R.id.watchScroll, R.id.allApps)) findViewById<View>(id).setOnScrollChangeListener { _, _, _, _, _ -> glass.kick(150) }
         appRow = findViewById(R.id.appRow)
         watchRow = findViewById(R.id.watchRow)
@@ -2336,6 +2337,13 @@ class MainActivity : Activity() {
                 prefs.edit().putBoolean("video_stream", !streaming).apply()
                 returnToControl(R.string.video_stream)
             },
+            prefs.getBoolean("video_match_rate", false).let { on ->
+                page(getString(R.string.video_match_rate), toggle(on)) {
+                    prefs.edit().putBoolean("video_match_rate", !on).apply()
+                    if (currentWallpaper().startsWith("video:")) { videoWallpaper.pause(); if (resumed) videoWallpaper.resume() }
+                    returnToControl(R.string.video_match_rate)
+                }
+            },
             page(getString(R.string.video_keep_one), toggle(keepOne)) {
                 val next = !keepOne
                 prefs.edit().putBoolean("video_keep_one", next).apply()
@@ -2349,6 +2357,7 @@ class MainActivity : Activity() {
         val styles = rows.map { r ->
             if (r.first == getString(R.string.video_keep_one)) RowStyle(sub = getString(R.string.video_keep_one_desc))
             else if (r.first == getString(R.string.video_stream)) RowStyle(sub = getString(R.string.video_stream_desc))
+            else if (r.first == getString(R.string.video_match_rate)) RowStyle(sub = getString(R.string.video_match_rate_desc))
             else null
         }
 

@@ -403,7 +403,9 @@
         <item quantity="other">%d saved</item>
     </plurals>
     <string name="video_stream">Play without downloading</string>
-    <string name="video_stream_desc">Scenes play straight from the internet in 1080p. Nothing is saved, so it uses your connection the whole time it plays. Turn off to download each scene once.</string>
+    <string name="video_stream_desc">Scenes play right away in 1080p. Each scene is kept on the TV as it plays (up to 2 GB in all), so it starts faster next time. Turn off to download each scene first.</string>
+    <string name="video_match_rate">Smooth motion</string>
+    <string name="video_match_rate_desc">Switches the TV to the scene\'s own frame rate, so slow camera moves glide instead of jittering. The screen can go dark for a moment when a scene starts or when you open an app.</string>
     <string name="video_streaming">Playing %1$s</string>
     <string name="no_collection">The Andromeda Collection isn\'t ready yet</string>
     <string name="top_align">Top icons</string>
