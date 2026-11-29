@@ -18,7 +18,7 @@ import java.util.zip.GZIPInputStream
  * from [stream]'s address when it gives one ("Play without downloading").
  */
 internal class VideoWallpaper(private val surface: SurfaceView, private val onFrame: () -> Unit, private val onError: () -> Unit,
-                              private val stream: (String) -> String? = { null }) : SurfaceHolder.Callback {
+                              private val stream: (String) -> android.media.MediaDataSource? = { null }) : SurfaceHolder.Callback {
     private var player: MediaPlayer? = null
     private var file: File? = null
     private var active = false
@@ -57,8 +57,10 @@ internal class VideoWallpaper(private val surface: SurfaceView, private val onFr
 
     private fun start() {
         val f = file ?: return onError()
-        val url = if (f.isFile) null else stream(f.name) ?: return onError()
         if (player != null) return
+        // A scene not in the wallpaper folder: a complete copy kept from earlier plays, else streamed (and kept).
+        val kept = if (f.isFile) null else SceneCache.full(surface.context, f.name)
+        val source = if (f.isFile || kept != null) null else stream(f.name) ?: return onError()
         try {
             player = MediaPlayer().also { p ->
                 p.setOnPreparedListener { it.isLooping = true; it.setVolume(0f, 0f); it.start() }
@@ -67,7 +69,7 @@ internal class VideoWallpaper(private val surface: SurfaceView, private val onFr
                     false
                 }
                 p.setOnErrorListener { _, _, _ -> release(); onError(); true }
-                if (url != null) p.setDataSource(HttpMediaSource(url)) else p.setDataSource(f.path)
+                if (source != null) p.setDataSource(source) else p.setDataSource((kept ?: f).path)
                 p.setDisplay(surface.holder)
                 p.prepareAsync()
             }

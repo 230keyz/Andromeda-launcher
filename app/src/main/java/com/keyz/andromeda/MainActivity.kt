@@ -458,9 +458,10 @@ class MainActivity : Activity() {
         glass = GlassLayer(this)
         findViewById<ViewGroup>(R.id.root).addView(glass, 3, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         videoWallpaper = VideoWallpaper(findViewById<SurfaceView>(R.id.videoWallpaper),
-            { findViewById<ImageView>(R.id.wallpaper).alpha = 0f },
-            { findViewById<ImageView>(R.id.wallpaper).alpha = 1f; if (resumed) toast(getString(R.string.video_cannot_play), long = true) },
-            { name -> if (streamVideos()) videoScenes(this).firstOrNull { it.file == name }?.url else null })
+            // The still picture fades into the moving video once its first frame is on screen.
+            { findViewById<ImageView>(R.id.wallpaper).animate().alpha(0f).setDuration(450).start() },
+            { findViewById<ImageView>(R.id.wallpaper).apply { animate().cancel(); alpha = 1f }; if (resumed) toast(getString(R.string.video_cannot_play), long = true) },
+            { name -> if (streamVideos()) videoScenes(this).firstOrNull { it.file == name }?.let { HttpMediaSource(it.url, SceneCache.entry(this, it.file)) } else null })
         for (id in intArrayOf(R.id.appScroll, R.id.watchScroll, R.id.allApps)) findViewById<View>(id).setOnScrollChangeListener { _, _, _, _, _ -> glass.kick(150) }
         appRow = findViewById(R.id.appRow)
         watchRow = findViewById(R.id.watchRow)
@@ -1527,6 +1528,7 @@ class MainActivity : Activity() {
         val video = choice.startsWith("video:")
         val slideshow = choice.startsWith("folder:")
         val load = ++wallpaperLoad
+        view.animate().cancel()
         view.alpha = 1f
         if (!video) videoWallpaper.clear()
         if (choice.startsWith("plain:")) { // the root's ground colour shows through
@@ -1543,7 +1545,7 @@ class MainActivity : Activity() {
         io.execute {
             val photo = if (slideshow) runCatching { folderPhoto(choice) }.getOrNull() else null
             fun decode(uhd: Boolean) = when {
-                video -> videoPoster(File(wallpaperDir(), choice.removePrefix("video:")))
+                video -> scenePoster(choice.removePrefix("video:"))
                 slideshow -> photo?.let { decodeMediaPhoto(it, uhd) }
                 else -> decodeWallpaper(choice, uhd)
             }
@@ -1614,7 +1616,7 @@ class MainActivity : Activity() {
                 val duration = (800 * Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)).toInt()
                 if (old == null || shown == null || duration <= 0) {
                     showWallpaper()
-                    if (video) videoWallpaper.show(File(wallpaperDir(), choice.removePrefix("video:")), resumed)
+                    if (video) { videoWallpaper.show(File(wallpaperDir(), choice.removePrefix("video:")), resumed); prefetchNextScene(choice) }
                     return@post
                 }
                 // Soft change from one photo to the next; then drop the old one so only one stays in memory.
@@ -1637,7 +1639,7 @@ class MainActivity : Activity() {
                         }
                     }
                 }, duration.toLong())
-                if (video) videoWallpaper.show(File(wallpaperDir(), choice.removePrefix("video:")), resumed)
+                if (video) { videoWallpaper.show(File(wallpaperDir(), choice.removePrefix("video:")), resumed); prefetchNextScene(choice) }
             }
         }
     }
@@ -1681,6 +1683,34 @@ class MainActivity : Activity() {
      * after a theme change recreates the screen), and the default picture in that second looked like a wrong
      * wallpaper. The video starts at this same frame, so the switch does not show. Read once, then kept as a JPEG.
      */
+    /** A video wallpaper's still picture: from its file, or for a scene not on the TV, from SceneCache. */
+    private fun scenePoster(name: String): Bitmap? {
+        val file = File(wallpaperDir(), name)
+        if (file.isFile) return videoPoster(file)
+        val scene = videoScenes(this).firstOrNull { it.file == name } ?: return null
+        SceneCache.full(this, name)?.let { return videoPoster(it) }
+        if (!streamVideos()) return null
+        return SceneCache.poster(this, scene, resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+    }
+
+    /** The next scene in the same category (what Next wallpaper goes to) gets ready in the background. */
+    private fun prefetchNextScene(choice: String) {
+        if (!streamVideos()) return
+        val scene = videoScenes(this).firstOrNull { "video:${it.file}" == choice } ?: return
+        val next = nextScene(scene) ?: return
+        val w = resources.displayMetrics.widthPixels
+        val h = resources.displayMetrics.heightPixels
+        io.execute { if (currentWallpaper() == choice) SceneCache.prefetch(this, next, w, h, setOf(scene.file)) }
+    }
+
+    /** The scene after [scene] in its own category that can play now (streamed, downloaded or kept). */
+    private fun nextScene(scene: VideoScene): VideoScene? {
+        val dir = wallpaperDir()
+        val group = videoScenes(this).filter { it.source == scene.source && it.category == scene.category }.sortedBy { it.name }
+        val playable = group.filter { it == scene || streamVideos() || (dir != null && File(dir, it.file).exists()) || SceneCache.full(this, it.file) != null }
+        return playable.getOrNull((playable.indexOf(scene) + 1) % playable.size)?.takeIf { it != scene }
+    }
+
     private fun videoPoster(video: File): Bitmap? {
         val cache = File(cacheDir, "poster-${video.name}-${video.length()}-${video.lastModified()}.jpg")
         if (cache.isFile) BitmapFactory.decodeFile(cache.path)?.let { return it }
@@ -5858,9 +5888,7 @@ class MainActivity : Activity() {
                 val scenes = videoScenes(this)
                 val scene = scenes.firstOrNull { it.file == file }
                 if (scene != null) {
-                    val group = scenes.filter { it.source == scene.source && it.category == scene.category }.sortedBy { it.name }
-                    val playable = group.filter { it == scene || streamVideos() || (dir != null && File(dir, it.file).exists()) }
-                    after(playable, scene)?.let { show("video:${it.file}", it.name) } ?: show(null)
+                    nextScene(scene)?.let { show("video:${it.file}", it.name) } ?: show(null)
                 } else {
                     val own = dir?.listFiles { f -> f.extension.equals("mp4", true) && scenes.none { it.file == f.name } }
                         ?.map { it.name }?.sorted().orEmpty()
