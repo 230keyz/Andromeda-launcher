@@ -22,7 +22,7 @@
     <string name="hub_no_teams">Follow your teams to see their games here, and their live scores on Cue.</string>
     <string name="hub_pick_teams">Pick your teams</string>
     <string name="hub_change_teams">Change your teams</string>
-    <string name="hub_team_none">No games in the next few weeks.</string>
+    <string name="hub_team_none">No games in the past 7 days or the next 7.</string>
     <string name="hub_week">%1$s · next 7 days</string>
     <string name="hub_league_none">No games in the next 7 days.</string>
     <string name="hub_your_teams">Your teams</string>

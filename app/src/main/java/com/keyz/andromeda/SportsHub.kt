@@ -289,13 +289,18 @@ internal fun hubByDay(games: List<SportsGame>, from: LocalDate, zone: ZoneId): L
  * One team's games for My teams: its last result (from the past week), the game on now, and its next [next] games
  * (within 30 days), in time order.
  */
-internal fun hubTeamGames(games: List<SportsGame>, teamId: String, now: Long, next: Int = 3, league: String? = null): List<SportsGame> {
+internal fun hubTeamGames(games: List<SportsGame>, teamId: String, now: Long, days: Int = 7, league: String? = null): List<SportsGame> {
     // ESPN numbers teams per league: the Yankees and the Titans are both 10, so the league must match too.
     val mine = games.filter { (league == null || it.league == league) && (it.away?.id == teamId || it.home?.id == teamId) }
-    val last = mine.filter { it.state == "post" && it.completed && now - it.start < 7 * 24 * 3_600_000L }.maxByOrNull { it.start }
-    val live = mine.filter { it.state == "in" }
-    val coming = mine.filter { it.state == "pre" && it.start - now < 30 * 24 * 3_600_000L }.sortedBy { it.start }.take(next)
-    return (listOfNotNull(last) + live + coming).distinctBy { it.id }.sortedBy { it.start }
+    val span = days * 24 * 3_600_000L
+    // The past week's results, anything on now, and the coming week's games.
+    return mine.filter {
+        when (it.state) {
+            "in" -> true
+            "post" -> it.completed && now - it.start < span
+            else -> it.start - now < span && it.start > now - 12 * 3_600_000L
+        }
+    }.distinctBy { it.id }.sortedBy { it.start }
 }
 
 /**
