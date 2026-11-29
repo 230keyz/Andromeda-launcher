@@ -7,6 +7,8 @@ import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
 
+private const val AHEAD = 32L shl 20 // how far ahead of the download a read waits for it, rather than fetching on its own
+
 /**
  * Streams a video over HTTPS for MediaPlayer. MediaPlayer's own network code runs outside the app and doesn't trust
  * the certificates the app adds (Apple's aerial server needs one, see network_security_config), so the app fetches the
@@ -17,7 +19,7 @@ import java.net.URL
  * the next start comes from storage, and once the whole video has played through, it becomes a complete copy. The
  * last few MB (where many videos keep their index) are fetched once and kept as well.
  */
-internal class HttpMediaSource(private val url: String, cache: SceneCache.Entry? = null) : MediaDataSource() {
+internal class HttpMediaSource(private val url: String, cache: SceneCache.Entry? = null, private val readAhead: Boolean = false) : MediaDataSource() {
     private val cache = cache?.takeIf { SceneCache.claim(it) }
     private var conn: HttpURLConnection? = null
     private var input: InputStream? = null
@@ -26,7 +28,12 @@ internal class HttpMediaSource(private val url: String, cache: SceneCache.Entry?
     private var local: RandomAccessFile? = null // the .part file (or, once complete, the full copy)
     private var localLength = 0L
     private var tail: ByteArray? = null
-    private var closed = false
+    @Volatile private var closed = false
+    // Read-ahead (playback only): a background download keeps filling the .part file ahead of the player, so a slow
+    // moment on Wi-Fi is soaked up by what is already on the TV instead of making the picture stutter.
+    private val lock = Object()
+    @Volatile private var filled = -1L // the .part file's length while the download runs, -1 when none runs
+    private var filler: Thread? = null
 
     init {
         this.cache?.let { c ->
@@ -50,6 +57,27 @@ internal class HttpMediaSource(private val url: String, cache: SceneCache.Entry?
     override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
         if (size == 0) return 0
         if (closed) throw IOException("closed")
+        if (readAhead && cache != null && !cache.full.isFile) {
+            if (filler == null && filled < 0) startFiller()
+            if (filled >= 0 && position >= localLength && position < filled + AHEAD) {
+                // Wait for the download to reach this point (it is close), then read from storage.
+                synchronized(lock) {
+                    val until = System.currentTimeMillis() + 20_000
+                    while (!closed && filled in 0..position && System.currentTimeMillis() < until) lock.wait(200)
+                }
+                val have = maxOf(filled, localLength)
+                if (position < have) {
+                    val f = reader ?: RandomAccessFile(if (cache.part.isFile) cache.part else cache.full, "r").also { reader = it }
+                    f.seek(position)
+                    return f.read(buffer, offset, minOf(size.toLong(), have - position).toInt())
+                }
+            }
+        }
+        if (stopped >= 0) { // the download ended (done, or cut short): read what it left from storage from now on
+            reader?.let { local?.close(); local = it; reader = null }
+            localLength = maxOf(localLength, stopped)
+            stopped = -1
+        }
         local?.let { f ->
             if (position < localLength) {
                 f.seek(position)
@@ -70,7 +98,7 @@ internal class HttpMediaSource(private val url: String, cache: SceneCache.Entry?
         if (n < 0) return -1
         at += n
         local?.let { f ->
-            if (position == localLength && c != null && !c.full.isFile) {
+            if (filler == null && position == localLength && c != null && !c.full.isFile) {
                 f.seek(localLength)
                 f.write(buffer, offset, n)
                 localLength += n
@@ -78,6 +106,51 @@ internal class HttpMediaSource(private val url: String, cache: SceneCache.Entry?
             }
         }
         return n
+    }
+
+    private var reader: RandomAccessFile? = null
+    @Volatile private var stopped = -1L // set once the download ends: how much of the file is now on the TV
+
+    private fun startFiller() {
+        val c = cache ?: return
+        val start = localLength
+        val total = getSize()
+        if (total <= 0 || start >= total) return
+        // The player's own handle stops writing; the download owns the .part file from here.
+        try { local?.close() } catch (_: IOException) {}
+        local = RandomAccessFile(c.part, "r")
+        filled = start
+        filler = Thread({
+            var conn: HttpURLConnection? = null
+            try {
+                conn = connect(start)
+                RandomAccessFile(c.part, "rw").use { out ->
+                    out.seek(start)
+                    val buf = ByteArray(256 * 1024)
+                    var pos = start
+                    conn.inputStream.use { input ->
+                        while (!closed && pos < total) {
+                            if (pos % (64L shl 20) < buf.size && c.part.usableSpace < SceneCache.SPARE) break // TV nearly full
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            pos += n
+                            synchronized(lock) { filled = pos; lock.notifyAll() }
+                        }
+                    }
+                }
+                // Open handles keep reading the same file after the rename.
+                if (!closed && filled == total) c.part.renameTo(c.full)
+            } catch (_: Exception) {
+            } finally {
+                conn?.disconnect()
+                synchronized(lock) {
+                    stopped = if (c.full.isFile) c.full.length() else c.part.length()
+                    filled = -1
+                    lock.notifyAll()
+                }
+            }
+        }, "scene-download").apply { isDaemon = true; start() }
     }
 
     /** The whole video has been read: the .part file is complete, so it becomes the copy future plays use. */
@@ -151,7 +224,9 @@ internal class HttpMediaSource(private val url: String, cache: SceneCache.Entry?
     override fun close() {
         if (closed) return
         closed = true
+        synchronized(lock) { lock.notifyAll() }
         closeConnection()
+        try { reader?.close() } catch (_: IOException) {}
         try { local?.close() } catch (_: IOException) {}
         local = null
         cache?.let { SceneCache.release(it) }

@@ -21,7 +21,7 @@ internal object SceneCache {
     const val HEAD = 16L shl 20
     const val TAIL = 4L shl 20
     private const val LIMIT = 2L shl 30
-    private const val SPARE = 1L shl 30
+    const val SPARE = 1L shl 30
 
     class Entry(val name: String, val part: File, val full: File, val tail: File, val poster: File)
 

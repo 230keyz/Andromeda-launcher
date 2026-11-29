@@ -461,7 +461,7 @@ class MainActivity : Activity() {
             // The still picture fades into the moving video once its first frame is on screen.
             { findViewById<ImageView>(R.id.wallpaper).animate().alpha(0f).setDuration(450).start() },
             { findViewById<ImageView>(R.id.wallpaper).apply { animate().cancel(); alpha = 1f }; if (resumed) toast(getString(R.string.video_cannot_play), long = true) },
-            { name -> if (streamVideos()) videoScenes(this).firstOrNull { it.file == name }?.let { HttpMediaSource(it.url, SceneCache.entry(this, it.file)) } else null })
+            { name -> if (streamVideos()) videoScenes(this).firstOrNull { it.file == name }?.let { HttpMediaSource(it.url, SceneCache.entry(this, it.file), readAhead = true) } else null })
         for (id in intArrayOf(R.id.appScroll, R.id.watchScroll, R.id.allApps)) findViewById<View>(id).setOnScrollChangeListener { _, _, _, _, _ -> glass.kick(150) }
         appRow = findViewById(R.id.appRow)
         watchRow = findViewById(R.id.watchRow)
