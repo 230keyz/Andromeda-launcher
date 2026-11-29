@@ -184,6 +184,8 @@
     <string name="downloading">Downloading…</string>
     <string name="your_photos">Your photos</string>
     <string name="aerial_views">Aerial Views</string>
+    <string name="screensaver_app_named">%1$s (app)</string>
+    <string name="screensaver_needs_adb">Andromeda needs a one-time ADB permission to switch screensavers. Opening Android\'s screensaver settings instead.</string>
     <string name="use_aerial_views">Use Aerial Views</string>
     <plurals name="aerial_on_disk">
         <item quantity="one">%1$d scene, %2$d MB</item>
@@ -352,6 +354,10 @@
     <string name="input_removed">Removed from the row.</string>
     <string name="sources_hint">Hold OK to pin an input to the row.</string>
     <string name="bing_daily">Photo of the day</string>
+    <string name="wallhaven_named">Wallhaven: %1$s</string>
+    <string name="wallhaven_topic">Wallhaven topic</string>
+    <string name="wallhaven_any_topic">Any topic</string>
+    <string name="wallhaven_loading">Getting a picture from Wallhaven…</string>
     <!-- Remote keys: change what a button on the remote does -->
     <string name="section_clock_weather">Clock &amp; weather</string>
     <string name="section_remote_home">Home &amp; remote</string>

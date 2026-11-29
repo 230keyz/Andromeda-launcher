@@ -61,6 +61,10 @@
         <intent>
             <action android:name="android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS" />
         </intent>
+        <!-- Screensaver settings list every installed screensaver (the Aerial Views app, the TV's own). -->
+        <intent>
+            <action android:name="android.service.dreams.DreamService" />
+        </intent>
         <!-- The TV provider (Watch Next, app channels). Stock Android TV makes it visible to all apps;
              some makers' builds (Philips) don't, and then every query comes back null. -->
         <provider android:authorities="android.media.tv" />
