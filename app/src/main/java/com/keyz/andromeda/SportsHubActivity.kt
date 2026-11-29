@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -28,6 +29,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.window.OnBackInvokedDispatcher
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
@@ -115,6 +117,7 @@ class SportsHubActivity : Activity() {
             addView(tabRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) })
             addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(16) })
         })
+        if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
         tab = intent.getIntExtra(EXTRA_TAB, 0).coerceIn(0, tabs.size - 1)
         showTab()
         tabs[tab].requestFocus()
@@ -146,18 +149,19 @@ class SportsHubActivity : Activity() {
         logoIo.shutdownNow()
     }
 
-    @Deprecated("Back closes the page on show, then the hub")
-    override fun onBackPressed() {
-        if (stack.isEmpty()) {
-            @Suppress("DEPRECATION")
-            super.onBackPressed()
-            return
-        }
+    /** Back closes the page on show, then the hub. */
+    private fun back() {
+        if (stack.isEmpty()) return finish()
         page(stack.removeAt(stack.size - 1))
         focusList()
     }
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        // Before Android 16 the remote's Back is a key; from 16 on it reaches the callback set in onCreate instead.
+        if (e.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (e.action == KeyEvent.ACTION_UP && !e.isCanceled) back()
+            return true
+        }
         // Up from the first row goes back to the tabs, to the tab on show.
         if (e.action == KeyEvent.ACTION_DOWN && e.keyCode == KeyEvent.KEYCODE_DPAD_UP) {
             val f = currentFocus
