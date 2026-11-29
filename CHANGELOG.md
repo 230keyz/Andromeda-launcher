@@ -37,6 +37,8 @@ Put changes that are not released under `## Unreleased`. Rename that heading to 
 - The Sports Hub is a solid screen now: the home clock and apps no longer show through it.
 - **A player of its own.** Channels from your playlist play full screen in Andromeda, so a provider added only to the Sports Hub plays too. It reconnects by itself when a stream drops or stalls. Press Back to return.
 - The Sports Hub opens fast: it shows the games it saved last time at once, then updates them. Coming back from a channel keeps the page and the cursor where they were.
+- Live now, Today and a league's week also open at once with the games saved last time, then update.
+- Back from the player returns to the same tab, with your team open and the cursor on the channel you watched.
 - Press OK on a game in My teams to go down to its channel tiles. A game's page shows its channels as tiles too.
 
 ## 1.0.0

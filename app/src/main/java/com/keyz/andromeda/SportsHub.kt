@@ -172,7 +172,7 @@ internal object SportsHub {
 
     /**
      * Runs [jobs] eight at a time on a thread of its own, saving each answer and using the saved one when a job fails.
-     * When every job has a saved answer, [done] first gets those right away ([Load.early]), then the fresh ones, so a
+     * When some jobs have a saved answer, [done] first gets those right away ([Load.early]), then the fresh ones, so a
      * page shows at once instead of waiting on every request. A team's schedule saved in the last three hours is used
      * as it is (today's scoreboards, asked every time, carry the live scores).
      */
@@ -181,9 +181,10 @@ internal object SportsHub {
         Thread {
             val now = System.currentTimeMillis()
             val kept = jobs.map { (key, _) -> saved(app, key) }
-            if (kept.all { it != null }) {
-                val games = kept.flatMap { it!!.second }.distinctBy { it.id }
-                val oldest = kept.minOf { it!!.first }
+            val have = kept.filterNotNull()
+            if (have.isNotEmpty()) {
+                val games = have.flatMap { it.second }.distinctBy { it.id }
+                val oldest = have.minOf { it.first }
                 main.post { done(Load(games, oldest, false, early = true)) }
             }
             val pool = Executors.newFixedThreadPool(8)
