@@ -75,3 +75,31 @@ internal data class PackPhoto(val file: String, val size: Long, val sha: String)
         return hash.digest().joinToString("") { "%02x".format(it) } == sha
     }
 }
+
+/** The Andromeda Collection: wallpapers that ship inside the app, in assets/andromeda-pack/. */
+internal const val BUNDLED_PACK = "andromeda-pack"
+
+/**
+ * Copies the bundled Andromeda Collection into the wallpaper pack folder, so it shows next to the downloaded pack.
+ * Only missing files are copied, through a temporary file, so a copy cut short never leaves half a picture.
+ * Returns true when something new was copied. IO thread only.
+ */
+internal fun installBundledPack(context: android.content.Context, dir: java.io.File): Boolean {
+    val names = context.assets.list(BUNDLED_PACK).orEmpty().filter { packFileName(it) }
+    var copied = false
+    dir.mkdirs()
+    for (name in names) {
+        val target = java.io.File(dir, name)
+        if (target.isFile) continue
+        val part = java.io.File(dir, "$name.part")
+        try {
+            context.assets.open("$BUNDLED_PACK/$name").use { input -> part.outputStream().use { input.copyTo(it) } }
+            if (part.renameTo(target)) copied = true
+        } catch (e: java.io.IOException) {
+            android.util.Log.w("Andromeda", "bundled wallpaper $name", e)
+        } finally {
+            part.delete()
+        }
+    }
+    return copied
+}
