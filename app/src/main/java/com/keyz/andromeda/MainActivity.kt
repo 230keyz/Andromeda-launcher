@@ -622,6 +622,8 @@ class MainActivity : Activity() {
         checkUpdate(force = false)
         Bing.onChanged = bingChanged
         Bing.refresh(applicationContext, prefs)
+        Wallhaven.onChanged = wallhavenChanged
+        Wallhaven.refresh(applicationContext, prefs, photoEvery())
         ui.post { updateBadge() } // after layout, so the icon has its size
         if (allAppsRequested) {
             if (intent.action == Intent.ACTION_ALL_APPS) intent.action = null
@@ -698,6 +700,7 @@ class MainActivity : Activity() {
         if (ready) {
             videoWallpaper.clear()
             if (Bing.onChanged === bingChanged) Bing.onChanged = null
+            if (Wallhaven.onChanged === wallhavenChanged) Wallhaven.onChanged = null
             unregisterReceiver(packageReceiver)
             applicationContext.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(net)
             getSystemService(TvInputManager::class.java)?.unregisterCallback(inputCallback)
@@ -1314,6 +1317,7 @@ class MainActivity : Activity() {
     private fun wallpaperChoices(forDark: Boolean): List<Pair<String, String>> =
         listOf(plainWallpaper(forDark).let { wallpaperName(it) to it }) +
             (wallpaperName(Bing.CHOICE) to Bing.CHOICE) +
+            (wallpaperName(Wallhaven.CHOICE) to Wallhaven.CHOICE) +
             (wallpaperName(ShowsWall.CHOICE) to ShowsWall.CHOICE) +
             (wallpaperDir()?.listFiles { f -> f.extension.lowercase() in setOf("jpg", "jpeg", "png", "webp") }
                 ?.sortedBy { it.name }?.map { it.nameWithoutExtension to "file:${it.name}" } ?: emptyList()) +
@@ -1478,6 +1482,7 @@ class MainActivity : Activity() {
 
     private fun wallpaperName(choice: String) = when {
         choice == Bing.CHOICE -> getString(R.string.bing_daily)
+        choice == Wallhaven.CHOICE -> getString(R.string.wallhaven_named, wallhavenTopicName(Wallhaven.topic(prefs)))
         choice == ShowsWall.CHOICE -> getString(R.string.shows_wallpaper)
         choice.startsWith("video:") -> videoScenes(this).firstOrNull { "video:${it.file}" == choice }?.name
             ?: choice.removePrefix("video:").substringBeforeLast('.')
@@ -1511,6 +1516,7 @@ class MainActivity : Activity() {
         }
         val view = findViewById<ImageView>(R.id.wallpaper)
         if (resumed && choice == Bing.CHOICE) Bing.refresh(applicationContext, prefs)
+        if (resumed && choice == Wallhaven.CHOICE) Wallhaven.refresh(applicationContext, prefs, photoEvery())
         val video = choice.startsWith("video:")
         val slideshow = choice.startsWith("folder:")
         val load = ++wallpaperLoad
@@ -1725,6 +1731,7 @@ class MainActivity : Activity() {
         if (choice.startsWith("plain:")) return null
         return when {
             choice == Bing.CHOICE -> fitWallpaper(allowUhd) { Bing.file(this).inputStream() }
+            choice == Wallhaven.CHOICE -> if (Wallhaven.file(this).exists()) fitWallpaper(allowUhd) { Wallhaven.file(this).inputStream() } else null
             choice == ShowsWall.CHOICE -> {
                 ShowsWall.migrate(this)
                 fitWallpaper(allowUhd) { ShowsWall.file(this).inputStream() }
@@ -1830,14 +1837,38 @@ class MainActivity : Activity() {
     }
 
     private fun pickAutomaticWallpaper(forDark: Boolean, focusOn: String? = null) {
-        val tiles = listOf(Bing.CHOICE, ShowsWall.CHOICE).map { choice ->
+        val tiles = listOf(Bing.CHOICE, Wallhaven.CHOICE, ShowsWall.CHOICE).map { choice ->
             Tile(wallpaperName(choice), choice) {
-                setWallpaper(forDark, choice)
-                previewWallpaper(choice) { pickAutomaticWallpaper(forDark, choice) }
+                if (choice == Wallhaven.CHOICE) pickWallhavenTopic(forDark)
+                else {
+                    setWallpaper(forDark, choice)
+                    previewWallpaper(choice) { pickAutomaticWallpaper(forDark, choice) }
+                }
             }
         }
         wallGrid(getString(R.string.wall_automatic), listOf(null to tiles), forDark, currentWallpaper(forDark), focusOn,
             columns = 2, tileHeight = 94) { pickWallpaper(forDark, getString(R.string.wall_automatic)) }
+    }
+
+    private fun wallhavenTopicName(topic: String) =
+        if (topic == "random") getString(R.string.wallhaven_any_topic) else topic.replaceFirstChar { it.uppercase() }
+
+    /** Wallhaven: pick a topic, then the wallpaper switches to it and a picture on that topic is fetched now. */
+    private fun pickWallhavenTopic(forDark: Boolean) {
+        val chosen = currentWallpaper(forDark) == Wallhaven.CHOICE
+        val now = Wallhaven.topic(prefs)
+        val topics = Wallhaven.TOPICS.keys.toList()
+        showPage(getString(R.string.wallhaven_topic), topics.map { topic ->
+            page(wallhavenTopicName(topic), if (chosen && topic == now) CHOSEN else "") {
+                Wallhaven.setTopic(prefs, topic)
+                Wallhaven.file(this).delete()
+                setWallpaper(forDark, Wallhaven.CHOICE)
+                toast(getString(R.string.wallhaven_loading))
+                previewWallpaper(Wallhaven.CHOICE) { pickAutomaticWallpaper(forDark, Wallhaven.CHOICE) }
+            }
+        }, focus = topics.indexOf(now).coerceAtLeast(0), crumb = getString(R.string.wall_automatic)) {
+            pickAutomaticWallpaper(forDark, Wallhaven.CHOICE)
+        }
     }
 
     private fun pickMyPhotos(forDark: Boolean, focusOn: String? = null) {
@@ -2440,6 +2471,8 @@ class MainActivity : Activity() {
         scheduleWallpaperTick()
         Bing.dropIfUnused(applicationContext, prefs) // choosing another wallpaper deletes the Bing picture at once
         if (choice == Bing.CHOICE) Bing.refresh(applicationContext, prefs, force = true)
+        Wallhaven.dropIfUnused(applicationContext, prefs)
+        if (choice == Wallhaven.CHOICE) Wallhaven.refresh(applicationContext, prefs, photoEvery(), force = true)
         dropShowsIfUnused()
         if (choice == ShowsWall.CHOICE) {
             prefs.edit().remove("wp_show_key").putLong("wp_show_at", 0).apply()
@@ -2453,6 +2486,8 @@ class MainActivity : Activity() {
     }
 
     private val bingChanged: () -> Unit = { if (currentWallpaper() == Bing.CHOICE) loadWallpaper() }
+
+    private val wallhavenChanged: () -> Unit = { if (currentWallpaper() == Wallhaven.CHOICE) loadWallpaper() }
 
     // ---------- shows wallpaper (see ShowsWall) ----------
 
@@ -2814,6 +2849,11 @@ class MainActivity : Activity() {
         override fun run() {
             if (currentWallpaper() == Bing.CHOICE) {
                 Bing.refresh(applicationContext, prefs)
+                ui.postDelayed(this, 60_000L)
+                return
+            }
+            if (currentWallpaper() == Wallhaven.CHOICE) {
+                Wallhaven.refresh(applicationContext, prefs, photoEvery())
                 ui.postDelayed(this, 60_000L)
                 return
             }
@@ -3590,7 +3630,7 @@ class MainActivity : Activity() {
             Triple(WALLPAPER_CARD, page(getString(R.string.wallpaper), wallpaperName(wall)) { pickWallpaper(dark) },
                 RowStyle(thumb = wall to dark, help = getString(R.string.help_wallpaper), area = AREA_ALL, hero = true)) +
             group(R.string.group_home_screen) +
-            listOf(R.string.section_style, R.string.section_app_row, R.string.bottom_row, R.string.section_clock_weather, R.string.isl_section, R.string.section_screensaver).map(sectionRow) +
+            listOf(R.string.section_style, R.string.section_app_row, R.string.section_clock_weather, R.string.isl_section, R.string.section_screensaver).map(sectionRow) +
             group(R.string.group_tv) +
             sectionRow(R.string.section_remote_home) +
             Triple(R.string.lock_layout, rows[R.string.lock_layout]!!, RowStyle(R.drawable.ms_lock, help = getString(R.string.lock_note))) +
@@ -4535,6 +4575,7 @@ class MainActivity : Activity() {
                 val small = BitmapFactory.Options().apply { inSampleSize = if (big) 4 else 16 }
                 when {
                     choice == Bing.CHOICE -> BitmapFactory.decodeFile(Bing.file(this@MainActivity).path, small)
+                    choice == Wallhaven.CHOICE -> BitmapFactory.decodeFile(Wallhaven.file(this@MainActivity).path, small)
                     choice == ShowsWall.CHOICE -> BitmapFactory.decodeFile(ShowsWall.file(this@MainActivity).path, small)
                     choice.startsWith("file:") -> BitmapFactory.decodeFile(File(wallpaperDir(), choice.removePrefix("file:")).path, small)
                     choice.startsWith("pack:") -> BitmapFactory.decodeFile(File(packDir(), choice.removePrefix("pack:")).path, small)
@@ -6525,11 +6566,46 @@ class MainActivity : Activity() {
                     pickScreensaver(2)
                 }
             },
-            page(screensaverName(other), if (galleryOn()) "" else CHOSEN) {
+        ) + otherScreensavers().mapIndexed { i, (name, component) ->
+            page(name, if (currentScreensaver() == component) CHOSEN else "") {
+                useOtherScreensaver(component)
+                pickScreensaver(3 + i)
+            }
+        }.ifEmpty {
+            listOf(page(screensaverName(other), if (galleryOn()) "" else CHOSEN) {
                 if (galleryOn()) stopGallery()
                 pickScreensaver(3)
-            },
-        ), focus) { renderSettings(R.string.screensaver) }
+            })
+        }, focus) { renderSettings(R.string.screensaver) }
+    }
+
+    /**
+     * Every other screensaver installed on the TV (the Aerial Views app, the TV's own ones), as (name, component),
+     * so one can be chosen here instead of only "the one that was set before Gallery".
+     */
+    private fun otherScreensavers(): List<Pair<String, String>> {
+        @Suppress("DEPRECATION")
+        val found = packageManager.queryIntentServices(Intent("android.service.dreams.DreamService"), 0)
+        return found.map { it.serviceInfo }.filter { it.packageName != packageName }.map { info ->
+            val app = info.applicationInfo.loadLabel(packageManager).toString()
+            val service = info.loadLabel(packageManager).toString()
+            val base = if (service.isBlank() || service == app) app else "$app: $service"
+            // The Aerial Views app is named like Andromeda's own Aerial Views row above it: tell them apart.
+            val name = if (base == getString(R.string.aerial_views)) getString(R.string.screensaver_app_named, base) else base
+            name to ComponentName(info.packageName, info.name).flattenToString()
+        }.distinctBy { it.second }.sortedBy { it.first.lowercase() }
+    }
+
+    /** Makes another app's screensaver the TV's screensaver. Needs the adb-granted WRITE_SECURE_SETTINGS. */
+    private fun useOtherScreensaver(component: String) {
+        if (checkSelfPermission(WRITE_SECURE) != PackageManager.PERMISSION_GRANTED) {
+            toast(getString(R.string.screensaver_needs_adb), long = true, system = true)
+            return openScreensaverSettings()
+        }
+        prefs.edit().putString("prev_screensaver", component).apply()
+        Settings.Secure.putString(contentResolver, "screensaver_components", component)
+        Settings.Secure.putInt(contentResolver, "screensaver_enabled", 1)
+        paintingsDir(this).deleteRecursively() // another screensaver is in charge: give the space back
     }
 
     @Volatile private var aerialDownload: String? = null // the scene file being fetched, one at a time
@@ -7203,6 +7279,11 @@ class MainActivity : Activity() {
     // ---------- continue watching (Android TV Watch Next) ----------
 
     private fun refreshWatchNext() {
+        // Andromeda has no Continue Watching row: never read the TV's watch history for it.
+        if (rowShow() == "never") {
+            showWatchNext(Cards(emptyList(), null, emptyList()))
+            return
+        }
         if (checkSelfPermission(TV_LISTINGS) != PackageManager.PERMISSION_GRANTED) {
             android.util.Log.w("Andromeda", "continue watching: no $TV_LISTINGS")
             showWatchNext(Cards(emptyList(), null, emptyList()))
@@ -7621,11 +7702,16 @@ class MainActivity : Activity() {
 
     private var watchList = emptyList<Prog>()
 
-    /** "always", "down" (hidden until Down reaches it) or "never". */
-    private fun rowShow() = prefs.getString("row_show", "always")!!.takeIf { it in ROW_SHOW } ?: "always"
+    /**
+     * "always", "down" (hidden until Down reaches it) or "never". Andromeda has no Continue Watching row, so it is
+     * always "never" and the app row takes its space.
+     */
+    @Suppress("SameReturnValue")
+    private fun rowShow() = "never"
 
     /** While the bottom row is hidden, the app row drops into its space (true) or stays where it is. */
-    private fun rowDrops() = prefs.getBoolean("row_drop", false)
+    @Suppress("SameReturnValue")
+    private fun rowDrops() = true
 
     /** "Icons" in the shows row: source marks in colour (true) or monochrome, apart from the app row's icon style. */
     internal fun cwColour() = prefs.getBoolean("cw_colour", false)
