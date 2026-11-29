@@ -47,6 +47,9 @@ import java.util.concurrent.Executors
  */
 class SportsHubActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
+    // A tab the cursor moved to whose page is still to be drawn (see TAB_REST_MS).
+    private var pendingTab = false
+    private val switchTab = Runnable { pendingTab = false; showTab() }
     private lateinit var tabRow: LinearLayout
     private lateinit var list: LinearLayout
     private lateinit var scroll: ScrollView
@@ -93,9 +96,10 @@ class SportsHubActivity : Activity() {
                 background = GradientDrawable().apply { cornerRadius = dp(20).toFloat() }
                 setOnFocusChangeListener { _, has ->
                     paintTabs()
-                    if (has && tab != i) { tab = i; stack.clear(); showTab() }
+                    // The page follows once the cursor rests on the tab, so passing over tabs draws nothing.
+                    if (has && tab != i) { tab = i; stack.clear(); paintTabs(); ui.removeCallbacks(switchTab); pendingTab = true; ui.postDelayed(switchTab, TAB_REST_MS) }
                 }
-                setOnClickListener { stack.clear(); showTab(); focusList() }
+                setOnClickListener { ui.removeCallbacks(switchTab); pendingTab = false; stack.clear(); showTab(); focusList() }
             }
             tabs += t
             tabRow.addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -162,6 +166,7 @@ class SportsHubActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        ui.removeCallbacks(switchTab)
         logoIo.shutdownNow()
         transfer?.stop()
     }
@@ -191,6 +196,11 @@ class SportsHubActivity : Activity() {
                 }
                 return true
             }
+        }
+        // Down from a tab whose page has not followed yet draws it first, so the cursor lands on that page.
+        if (e.action == KeyEvent.ACTION_DOWN && e.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && pendingTab && currentFocus in tabs) {
+            ui.removeCallbacks(switchTab)
+            switchTab.run()
         }
         // Up from the first row goes back to the tabs, to the tab on show.
         if (e.action == KeyEvent.ACTION_DOWN && e.keyCode == KeyEvent.KEYCODE_DPAD_UP) {
@@ -1156,6 +1166,8 @@ class SportsHubActivity : Activity() {
     companion object {
         /** Which tab opens first: 0 Live now, 1 Today, 2 My teams, 3 Leagues, 4 Settings. */
         const val EXTRA_TAB = "tab"
+        // How long the cursor rests on a tab before its page is drawn.
+        private const val TAB_REST_MS = 350L
         private const val RETURN = "sports-hub-return"
         private const val BACKGROUND = 0xFF070A14.toInt() // deep space blue
         private const val BACKGROUND_TOP = 0xFF141B38.toInt()
