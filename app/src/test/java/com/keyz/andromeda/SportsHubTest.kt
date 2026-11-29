@@ -1,6 +1,7 @@
 package com.keyz.andromeda
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -108,4 +109,25 @@ class SportsHubTest {
 
     @Test fun refreshIsQuickWhileLive() = assertEquals(30_000L, hubRefreshMs(listOf(game("1", "pre", 0L), game("2", "in", 0L))))
     @Test fun refreshIsSlowOtherwise() = assertEquals(300_000L, hubRefreshMs(listOf(game("1", "pre", 0L))))
+
+    // ---------- channels on the TV guide ----------
+
+    @Test fun iptvNameMatchesNetwork() = assertTrue(hubChannelMatches("ESPN", "US: ESPN HD"))
+    @Test fun espnIsNotEspn2() = assertFalse(hubChannelMatches("ESPN", "US: ESPN2 FHD"))
+    @Test fun spacedNumberJoins() = assertTrue(hubChannelMatches("ESPN2", "ESPN 2 HD"))
+    @Test fun espnIsNotEspnNews() = assertFalse(hubChannelMatches("ESPN", "ESPN News"))
+    @Test fun foxIsNotFoxSports() = assertFalse(hubChannelMatches("FOX", "US: Fox Sports 1"))
+    @Test fun localStationMatches() = assertTrue(hubChannelMatches("CBS", "CBS 2 New York"))
+    @Test fun coastIsDressing() = assertTrue(hubChannelMatches("TNT", "TNT (East)"))
+    @Test fun plusIsAWord() = assertFalse(hubChannelMatches("ESPN", "ESPN+ 12"))
+    @Test fun shortNameNeedsExact() = assertFalse(hubChannelMatches("NBC", "CNBC"))
+
+    @Test fun guidePrefersPickedAppOncePerApp() {
+        val guide = listOf("a" to "US: ESPN", "b" to "ESPN HD", "b" to "ESPN FHD", "b" to "CBS")
+        assertEquals(listOf("ESPN" to ("b" to "ESPN HD"), "ESPN" to ("a" to "US: ESPN"), "CBS" to ("b" to "CBS")),
+            hubGuideMatches(listOf("ESPN", "CBS"), guide, { it.second }, { it.first }, "b"))
+    }
+
+    @Test fun guideTitleNamesBothTeams() = assertTrue(hubTitleNames("NFL: Buffalo Bills vs Dallas Cowboys", listOf("Bills", "Cowboys")))
+    @Test fun guideTitleNeedsBoth() = assertFalse(hubTitleNames("NFL Live: Bills preview", listOf("Bills", "Cowboys")))
 }

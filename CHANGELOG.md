@@ -21,6 +21,8 @@ Put changes that are not released under `## Unreleased`. Rename that heading to 
 - **Watch on.** Press OK on a game to open the app you picked for that league, such as your IPTV app, or an installed app for the game's channel, such as Prime Video or Apple TV.
 - Follow a team or put a game on Cue right from the game.
 - Your teams come followed already, and the hub keeps the last scores for when the internet drops.
+- **One press to the game's channel.** When an app shares its channels with the TV (Live Channels, or an IPTV app's row on the home screen), OK on a game opens its channel straight away. Hold OK to see every channel the game is on and every way to open it.
+- **Channels found on this TV** in the hub's Settings shows which apps share their channels.
 
 ## 1.0.0
 

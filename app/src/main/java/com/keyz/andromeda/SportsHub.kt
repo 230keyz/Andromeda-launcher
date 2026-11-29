@@ -303,6 +303,15 @@ internal fun hubWatch(channels: List<String>, picked: String?, installed: (Strin
     return out.toList()
 }
 
+/**
+ * One-press Watch: for each of [networks] in order, the guide channels that show it, the [picked] app's first, one
+ * per app. Returns (network, channel) pairs.
+ */
+internal fun <T> hubGuideMatches(networks: List<String>, guide: List<T>, name: (T) -> String, pkg: (T) -> String, picked: String?): List<Pair<String, T>> =
+    networks.flatMap { net ->
+        guide.filter { hubChannelMatches(net, name(it)) }.sortedBy { if (pkg(it) == picked) 0 else 1 }.distinctBy(pkg).map { net to it }
+    }
+
 /** How soon the hub asks again while it is open: soon while a game is on, otherwise every five minutes. */
 internal fun hubRefreshMs(games: List<SportsGame>): Long = if (games.any { it.state == "in" }) 30_000L else 5 * 60_000L
 
