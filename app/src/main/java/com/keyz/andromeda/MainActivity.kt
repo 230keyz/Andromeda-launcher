@@ -5051,6 +5051,9 @@ class MainActivity : Activity() {
         (banner as? BitmapDrawable)?.isFilterBitmap = true
         banner.setBounds((w - dw) / 2, (h - dh) / 2, (w - dw) / 2 + dw, (h - dh) / 2 + dh)
         banner.draw(Canvas(bmp))
+        // Tile background None: the banner's own plain backdrop (Apple TV's black box) goes too, so only the logo floats.
+        val floating = floatingTiles()
+        if (floating) clearBackdrop(bmp)
         // Monochrome banner: grey at rest, in colour while selected, as the marks brighten in dark mode.
         val grey = iconStyle() == "bannermono"
         val rest = if (dark) 0.8f else 1f
@@ -5061,7 +5064,9 @@ class MainActivity : Activity() {
         }
         // A colour banner rests dimmed a little, so the selected one, risen out of the row, also stands out in
         // brightness. The dim fades over the same 160 ms as the lift.
-        val dim = View(this).apply { setBackgroundColor(Color.BLACK); alpha = if (grey) 0f else BANNER_DIM }
+        // Floating, a black layer would show as a box: the picture itself dims instead.
+        val dim = View(this).apply { setBackgroundColor(Color.BLACK); alpha = if (grey || floating) 0f else BANNER_DIM }
+        if (floating && !grey) pic.alpha = 1f - BANNER_DIM
         val col = FrameLayout(this).apply {
             addView(pic, MATCH_PARENT, MATCH_PARENT)
             addView(dim, MATCH_PARENT, MATCH_PARENT)
@@ -5069,7 +5074,8 @@ class MainActivity : Activity() {
             setOnClickListener { launch(a) }
         }
         style(col, dp(8), card = false, lift = 1.12f) { focused ->
-            if (!grey) dim.animate().alpha(if (focused) 0f else BANNER_DIM).setDuration(160).start()
+            if (floating && !grey) pic.animate().alpha(if (focused) 1f else 1f - BANNER_DIM).setDuration(160).start()
+            else if (!grey) dim.animate().alpha(if (focused) 0f else BANNER_DIM).setDuration(160).start()
             if (!grey) return@style
             pic.colorFilter = if (focused) null else GREYSCALE
             pic.animate().alpha(if (focused) 1f else rest).setDuration(160).start()
