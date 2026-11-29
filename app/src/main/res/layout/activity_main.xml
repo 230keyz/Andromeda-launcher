@@ -232,7 +232,9 @@
         </LinearLayout>
         </FrameLayout>
 
+        <!-- Free space above the apps row; with rowSpaceBelow it sets the row's Height (see alignRow). -->
         <View
+            android:id="@+id/rowSpaceAbove"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1" />
@@ -335,6 +337,12 @@
                 android:clipChildren="false"
                 android:orientation="horizontal" />
         </com.keyz.andromeda.SnapScrollView>
+
+        <View
+            android:id="@+id/rowSpaceBelow"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="0" />
     </LinearLayout>
 
     <!-- All apps: hidden until the Apps tile is pressed; Back closes it. -->

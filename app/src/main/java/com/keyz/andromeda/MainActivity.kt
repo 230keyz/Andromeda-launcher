@@ -3345,6 +3345,16 @@ class MainActivity : Activity() {
                 alignRow()
                 renderSettings(R.string.row_position)
             },
+            R.string.row_height to { d ->
+                prefs.edit().putString("row_height", ROW_HEIGHTS.keys.toList().step(rowHeight(), d)).apply()
+                alignRow()
+                renderSettings(R.string.row_height)
+            },
+            R.string.row_spacing to { d ->
+                prefs.edit().putString("row_gap", ROW_GAPS.keys.toList().step(rowGapName(), d)).apply()
+                renderApps()
+                renderSettings(R.string.row_spacing)
+            },
             R.string.app_names to { d ->
                 prefs.edit().putString("names", listOf("focus", "always", "never").step(names, d)).apply()
                 renderApps()
@@ -3425,6 +3435,12 @@ class MainActivity : Activity() {
                 else iconPack?.label ?: getString(R.string.icon_pack_unavailable)) { pickIconPack() },
             R.string.row_size to Triple(getString(R.string.row_size), getString(ROW_SIZES.getValue(rowSize()).first)) {
                 steps[R.string.row_size]!!(1)
+            },
+            R.string.row_height to Triple(getString(R.string.row_height), getString(ROW_HEIGHTS.getValue(rowHeight()))) {
+                steps[R.string.row_height]!!(1)
+            },
+            R.string.row_spacing to Triple(getString(R.string.row_spacing), getString(ROW_GAPS.getValue(rowGapName()).first)) {
+                steps[R.string.row_spacing]!!(1)
             },
             R.string.restore_hidden to Triple(getString(R.string.restore_hidden), if (hidden == 0) getString(R.string.none_hidden) else resources.getQuantityString(R.plurals.show_again, hidden, hidden)) {
                 prefs.edit().remove("hidden_watch").apply()
@@ -3581,7 +3597,7 @@ class MainActivity : Activity() {
             Triple(R.string.section_style, "${rows[R.string.theme]!!.second} · ${getString(glassName())}",
                 listOf(R.string.theme, R.string.glass, R.string.app_animations)),
             Triple(R.string.section_app_row, "${rows[R.string.apps_in_row]!!.second} · ${rows[R.string.row_position]!!.second}",
-                listOf(R.string.edit_apps_row, R.string.apps_in_row, R.string.sort_apps, R.string.icon_style, R.string.icon_pack, R.string.row_size, R.string.app_names, R.string.row_position)),
+                listOf(R.string.edit_apps_row, R.string.apps_in_row, R.string.sort_apps, R.string.icon_style, R.string.icon_pack, R.string.row_size, R.string.row_spacing, R.string.app_names, R.string.row_position, R.string.row_height)),
             // "When hidden" only means something once the row can hide.
             Triple(R.string.bottom_row, "${rowName()} · ${rows[R.string.show_row]!!.second}", listOfNotNull(R.string.show_row, R.string.apps_when_hidden.takeIf { rowShow() != "always" },
                 R.string.row_name, R.string.show_icons, R.string.cw_apps, R.string.cw_channels, R.string.cards_rows, R.string.restore_hidden)),
@@ -3629,6 +3645,8 @@ class MainActivity : Activity() {
                 R.string.app_names to listOf(R.string.on_focus, R.string.always, R.string.never).map { getString(it) to null },
                 R.string.row_size to ROW_SIZES.values.map { getString(it.first) to null },
                 R.string.row_position to ROW_ALIGN.values.map { getString(it.first) to null },
+                R.string.row_height to ROW_HEIGHTS.values.map { getString(it) to null },
+                R.string.row_spacing to ROW_GAPS.values.map { getString(it.first) to null },
                 R.string.show_row to ROW_SHOW.values.map { getString(it) to null },
                 R.string.apps_when_hidden to listOf(R.string.stays_put, R.string.moves_down).map { getString(it) to null },
                 R.string.show_icons to listOf(R.string.monochrome, R.string.colour).map { getString(it) to null },
@@ -4903,7 +4921,23 @@ class MainActivity : Activity() {
         (content.layoutParams as FrameLayout.LayoutParams).gravity =
             if (appTileCount() > rowTiles()) Gravity.START else ROW_ALIGN[rowAlign()]!!.second
         content.requestLayout()
+        // Height: the free space goes above the row (bottom), below it (top), or half each way (middle).
+        val (above, below) = when (rowHeight()) { "top" -> 0f to 1f; "middle" -> 1f to 1f; else -> 1f to 0f }
+        for ((id, weight) in listOf(R.id.rowSpaceAbove to above, R.id.rowSpaceBelow to below)) {
+            findViewById<View>(id)?.let { v ->
+                (v.layoutParams as LinearLayout.LayoutParams).weight = weight
+                v.requestLayout()
+            }
+        }
     }
+
+    /** "top", "middle" or "bottom": where the apps row sits on the screen. */
+    private fun rowHeight() = prefs.getString("row_height", "bottom")!!.takeIf { it in ROW_HEIGHTS } ?: "bottom"
+
+    /** "tight", "normal" or "roomy": the space between the apps row's tiles. */
+    private fun rowGapName() = prefs.getString("row_gap", "normal")!!.takeIf { it in ROW_GAPS } ?: "normal"
+
+    private fun rowGap() = dp(ROW_GAPS.getValue(rowGapName()).second)
 
     private fun renderApps() {
         val focusedTag = currentFocus?.tag
@@ -4911,7 +4945,7 @@ class MainActivity : Activity() {
         // First fill after a cold start: Android already gave the default focus to the top bar's first icon.
         val firstFill = appRow.childCount == 0 && currentFocus?.parent === wifi.parent
         val takeFocus = currentFocus == null || currentFocus?.parent === appRow || firstFill
-        val gap = dp(GRID_GAP)
+        val gap = rowGap()
         val width = rowTileWidth()
         val tileH = if (isBannerStyle(iconStyle())) width * 9 / 16 else (dp(76) * rowScale()).toInt() // 16:9 like a banner
         // The row sits on the bottom of its space. A banner row is shorter, so lift it by half the difference: its
@@ -4961,10 +4995,10 @@ class MainActivity : Activity() {
     private fun rowTiles() = ROW_SIZES.getValue(rowSize()).second
 
     /** Width of a home row tile: [across] of them fill the screen, eight at Standard size. */
-    private fun rowTileWidth(across: Int = rowTiles()) = (resources.displayMetrics.widthPixels - dp(96) - dp(GRID_GAP) * (across - 1)) / across
+    private fun rowTileWidth(across: Int = rowTiles(), gap: Int = rowGap()) = (resources.displayMetrics.widthPixels - dp(96) - gap * (across - 1)) / across
 
     /** How much bigger the row's tiles are than at Standard size: their height and the space around the mark grow with it. */
-    private fun rowScale() = rowTileWidth().toFloat() / rowTileWidth(ROW_TILES)
+    private fun rowScale() = rowTileWidth().toFloat() / rowTileWidth(ROW_TILES, dp(GRID_GAP))
 
     /**
      * Apple TV style: the app's own banner fills the tile, rounded. Only when the banner is at least as wide as a
@@ -4983,7 +5017,7 @@ class MainActivity : Activity() {
         if (a.pkg.startsWith(HDMI)) return null
         val banner = art ?: appBanner(a) ?: return null
         val w = rowTileWidth()
-        if (art == null && banner.intrinsicWidth in 1 until rowTileWidth(ROW_TILES)) return null
+        if (art == null && banner.intrinsicWidth in 1 until rowTileWidth(ROW_TILES, dp(GRID_GAP))) return null
         // Drawn once, centre-cropped, at the tile's exact size: a row of banners then costs ~80 KB each, not the
         // banner's own size, and the full-size banner isn't kept.
         val h = w * 9 / 16
@@ -8232,12 +8266,13 @@ class MainActivity : Activity() {
         const val WALLPAPER_CARD = -2
         val WALLPAPER_KEYS = setOf(R.string.wallpaper, R.string.folder_photo_changes, R.string.wp_sources)
         /** Rows whose choices are drawn as pictures (see OptionArt). */
-        val ROW_ART = mapOf(R.string.row_size to "size", R.string.row_position to "position")
+        val ROW_ART = mapOf(R.string.row_size to "size", R.string.row_position to "position", R.string.row_height to "height", R.string.row_spacing to "spacing")
         val ROW_ICONS = mapOf(
             R.string.theme to R.drawable.ms_contrast, R.string.glass to R.drawable.ms_blur_on, R.string.app_animations to R.drawable.ms_open_in_full,
             R.string.edit_apps_row to R.drawable.ms_swap_horiz, R.string.apps_in_row to R.drawable.ms_checklist, R.string.sort_apps to R.drawable.ms_sort,
             R.string.icon_style to R.drawable.ms_apps, R.string.icon_pack to R.drawable.ms_apps, R.string.row_size to R.drawable.ms_format_size, R.string.app_names to R.drawable.ms_label,
             R.string.row_position to R.drawable.ms_format_align_left,
+            R.string.row_height to R.drawable.ms_vertical_align_bottom, R.string.row_spacing to R.drawable.ms_view_carousel,
             R.string.show_row to R.drawable.ms_visibility, R.string.apps_when_hidden to R.drawable.ms_vertical_align_bottom, R.string.row_name to R.drawable.ms_edit,
             R.string.show_icons to R.drawable.ms_badge, R.string.cw_apps to R.drawable.ms_widgets, R.string.cw_channels to R.drawable.ms_podcasts,
             R.string.restore_hidden to R.drawable.ms_visibility_off,
@@ -8264,7 +8299,7 @@ class MainActivity : Activity() {
         val ROW_HELP = mapOf(
             R.string.section_style to R.string.help_style, R.string.section_clock_weather to R.string.help_clock_weather,
             R.string.theme to R.string.help_theme, R.string.glass to R.string.help_glass, R.string.app_animations to R.string.help_app_animations,
-            R.string.app_names to R.string.help_app_names, R.string.row_position to R.string.help_row_position, R.string.show_row to R.string.help_show_row,
+            R.string.app_names to R.string.help_app_names, R.string.row_position to R.string.help_row_position, R.string.row_height to R.string.help_row_height, R.string.row_spacing to R.string.help_row_spacing, R.string.show_row to R.string.help_show_row,
             R.string.clock_style to R.string.help_clock_style, R.string.clock_size to R.string.help_clock_size, R.string.weather to R.string.help_weather, R.string.weather_units to R.string.help_units, R.string.screensaver to R.string.help_screensaver_pick,
             R.string.test_screensaver to R.string.help_preview, R.string.folder_photo_changes to R.string.help_photo_every,
             R.string.section_app_row to R.string.help_apps_row, R.string.bottom_row to R.string.help_shows_row,
@@ -8348,7 +8383,12 @@ class MainActivity : Activity() {
         const val HDMI = "hdmi:" // App.pkg prefix for HDMI device tiles; the rest is the TV input id
         const val ROW_TILES = 8 // across at Standard size; the other sizes scale from it
         /** "Size" setting -> its name, and how many tiles fit across. 8 and 4 keep the columns over the four cards. */
-        val ROW_SIZES = linkedMapOf("standard" to (R.string.size_standard to 8), "large" to (R.string.size_large to 6), "largest" to (R.string.size_largest to 4))
+        val ROW_SIZES = linkedMapOf("smallest" to (R.string.size_smallest to 12), "small" to (R.string.size_small to 10),
+            "standard" to (R.string.size_standard to 8), "large" to (R.string.size_large to 6), "largest" to (R.string.size_largest to 4))
+        /** Where the apps row sits between the top bar and the bottom of the screen. */
+        val ROW_HEIGHTS = linkedMapOf("top" to R.string.height_top, "middle" to R.string.height_middle, "bottom" to R.string.height_bottom)
+        /** Space between the apps row's tiles: its name, and the gap in dp. */
+        val ROW_GAPS = linkedMapOf("tight" to (R.string.spacing_tight to 8), "normal" to (R.string.spacing_normal to GRID_GAP), "roomy" to (R.string.spacing_roomy to 28))
         /** Icon style setting -> its name. */
         val ICON_STYLES = linkedMapOf(ICON_STYLE_KEYS[0] to R.string.monochrome, ICON_STYLE_KEYS[1] to R.string.colour, ICON_STYLE_KEYS[2] to R.string.banner, ICON_STYLE_KEYS[3] to R.string.banner_mono)
         /** Glass setting -> its styles in cycling order; null is off. */
