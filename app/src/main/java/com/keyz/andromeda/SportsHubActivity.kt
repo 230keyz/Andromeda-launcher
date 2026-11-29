@@ -398,8 +398,42 @@ class SportsHubActivity : Activity() {
             push { appsPage(null) }
         })
         list.addView(row(getString(R.string.hub_app_league), "›") { push { appLeaguesPage() } })
+        list.addView(row(getString(R.string.hub_mine), SportsHub.mine(this)?.size?.let { getString(R.string.hub_n_mine, it) } ?: getString(R.string.hub_mine_unset)) {
+            push { minePage() }
+        })
         list.addView(row(getString(R.string.hub_found), "›") { push { foundPage() } })
         list.addView(note(getString(R.string.hub_about)))
+    }
+
+    /**
+     * My channels: which sports channels the user's own app has. OK switches one. Then Watch on says which of a game's
+     * channels to look for, and a game on none of them says so, instead of sending them to a channel they do not get.
+     */
+    private fun minePage(focus: Int = -1) {
+        clear()
+        list.addView(header(getString(R.string.hub_mine)))
+        list.addView(note(getString(R.string.hub_mine_about)))
+        val mine = SportsHub.mine(this)
+        // The usual channels, then any other a game today was on.
+        val seen = today?.games.orEmpty().flatMap { it.channels }
+        val all = (SportsHub.COMMON_CHANNELS + seen).distinctBy { hubNetKey(it) }.filter { hubNetKey(it).isNotEmpty() }
+        var target: View? = null
+        all.forEachIndexed { i, net ->
+            val have = mine?.contains(hubNetKey(net)) == true
+            val v = row(net, getString(if (have) R.string.hub_have else R.string.hub_have_not)) {
+                SportsHub.setMine(this, net, !have)
+                today = null
+                minePage(i)
+            }
+            if (i == focus) target = v
+            list.addView(v)
+        }
+        if (mine != null) list.addView(row(getString(R.string.hub_mine_reset), "") {
+            SportsHub.clearMine(this)
+            minePage()
+            focusList()
+        })
+        target?.let { v -> list.post { v.requestFocus() } }
     }
 
     /** The channels this TV's guide shares, by app: what one-press Watch can open. */
@@ -544,9 +578,16 @@ class SportsHubActivity : Activity() {
         }
         // The user's own app: opens it, and says which channel to look for when it could not go straight there.
         picked?.let { pkg ->
-            val look = g.channels.firstOrNull()
-            list.addView(row(getString(R.string.hub_watch_on, appName(pkg) ?: pkg),
-                look?.let { getString(R.string.hub_look_for, it) } ?: getString(R.string.hub_your_pick), icon = resolve(pkg)) {
+            val mine = SportsHub.mine(this)
+            val look = hubLookFor(g.channels, mine)
+            // They said which channels their app has, and this game is on none of them.
+            val missing = mine != null && g.channels.isNotEmpty() && look == null
+            if (missing) list.addView(note(getString(R.string.hub_not_mine_long, appName(pkg) ?: pkg)))
+            list.addView(row(getString(R.string.hub_watch_on, appName(pkg) ?: pkg), when {
+                look != null -> getString(R.string.hub_look_for, look)
+                missing -> getString(R.string.hub_not_mine)
+                else -> getString(R.string.hub_your_pick)
+            }, icon = resolve(pkg)) {
                 look?.let { toast(getString(R.string.hub_look_for, it)) }
                 open(pkg)
             })
@@ -648,7 +689,10 @@ class SportsHubActivity : Activity() {
             addView(text(sub(g), 15f, alpha = 0.75f))
         }
         addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(4) })
-        val side = direct(g)?.let { (net, ch) -> "▶ $net · ${appName(ch.pkg) ?: ch.pkg}" } ?: g.channels.take(2).joinToString(" · ")
+        val mine = SportsHub.mine(this@SportsHubActivity)
+        val side = direct(g)?.let { (net, ch) -> "▶ $net · ${appName(ch.pkg) ?: ch.pkg}" }
+            ?: hubLookFor(g.channels, mine)?.let { have -> if (mine != null) "✓ $have" else g.channels.take(2).joinToString(" · ") }
+            ?: if (g.channels.isNotEmpty()) getString(R.string.hub_not_mine) else ""
         if (side.isNotEmpty()) addView(text(side, 15f, alpha = 0.75f),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(16) })
     }

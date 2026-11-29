@@ -23,6 +23,7 @@ Put changes that are not released under `## Unreleased`. Rename that heading to 
 - Your teams come followed already, and the hub keeps the last scores for when the internet drops.
 - **One press to the game's channel.** When an app shares its channels with the TV (Live Channels, or an IPTV app's row on the home screen), OK on a game opens its channel straight away. Hold OK to see every channel the game is on and every way to open it.
 - **Channels found on this TV** in the hub's Settings shows which apps share their channels.
+- **My channels** in the hub's Settings: tick the channels your IPTV playlist has. Each game then says which one to look for, or that it's not on yours.
 - The Sports Hub is a solid screen now: the home clock and apps no longer show through it.
 
 ## 1.0.0
