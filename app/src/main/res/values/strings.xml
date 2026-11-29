@@ -378,6 +378,9 @@
     <string name="wallhaven_any_topic">Any topic</string>
     <string name="wallhaven_loading">Getting a picture from Wallhaven…</string>
     <string name="next_wallpaper">Next wallpaper</string>
+    <string name="video_stream">Play without downloading</string>
+    <string name="video_stream_desc">Scenes play straight from the internet in 1080p. Nothing is saved, so it uses your connection the whole time it plays. Turn off to download each scene once.</string>
+    <string name="video_streaming">Playing %1$s</string>
     <string name="no_collection">The Andromeda Collection isn\'t ready yet</string>
     <string name="top_align">Top icons</string>
     <string name="help_top_align">Where the icons at the top of the screen sit: on the right, or in the middle.</string>

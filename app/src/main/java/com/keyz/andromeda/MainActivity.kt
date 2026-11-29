@@ -458,7 +458,8 @@ class MainActivity : Activity() {
         findViewById<ViewGroup>(R.id.root).addView(glass, 3, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         videoWallpaper = VideoWallpaper(findViewById<SurfaceView>(R.id.videoWallpaper),
             { findViewById<ImageView>(R.id.wallpaper).alpha = 0f },
-            { findViewById<ImageView>(R.id.wallpaper).alpha = 1f; if (resumed) toast(getString(R.string.video_cannot_play), long = true) })
+            { findViewById<ImageView>(R.id.wallpaper).alpha = 1f; if (resumed) toast(getString(R.string.video_cannot_play), long = true) },
+            { name -> if (streamVideos()) videoScenes(this).firstOrNull { it.file == name }?.url else null })
         for (id in intArrayOf(R.id.appScroll, R.id.watchScroll, R.id.allApps)) findViewById<View>(id).setOnScrollChangeListener { _, _, _, _, _ -> glass.kick(150) }
         appRow = findViewById(R.id.appRow)
         watchRow = findViewById(R.id.watchRow)
@@ -2147,6 +2148,7 @@ class MainActivity : Activity() {
         val scene = videoScenes(this).randomOrNull() ?: return
         val file = File(dir, scene.file)
         if (file.isFile && validVideo(file)) previewVideo(forDark, file, back)
+        else if (streamVideos()) streamScene(forDark, scene)
         else downloadVideo(forDark, scene, file, back)
     }
 
@@ -2261,6 +2263,16 @@ class MainActivity : Activity() {
         }
     }
 
+    /** "Play without downloading": scenes from the list play from the internet instead of being saved first. On by default. */
+    private fun streamVideos() = prefs.getBoolean("video_stream", true)
+
+    /** Click to play: the scene becomes the wallpaper at once and streams; the panel closes so it shows. */
+    private fun streamScene(forDark: Boolean, scene: VideoScene) {
+        setWallpaper(forDark, "video:${scene.file}")
+        toast(getString(R.string.video_streaming, scene.name))
+        closeLauncherSettings()
+    }
+
     private fun pickVideoWallpaper(forDark: Boolean, focusOn: String? = null) {
         fun returnToControl(id: Int) = pickVideoWallpaper(forDark, getString(id))
         val dir = wallpaperDir() ?: return
@@ -2270,6 +2282,7 @@ class MainActivity : Activity() {
         val files = dir.listFiles { f -> f.extension.equals("mp4", true) }?.sortedBy { it.name } ?: emptyList()
         val own = files.filterNot { file -> allScenes.any { it.file == file.name } }
         val keepOne = prefs.getBoolean("video_keep_one", false)
+        val streaming = streamVideos()
 
 
         val rows = listOf(
@@ -2285,6 +2298,10 @@ class MainActivity : Activity() {
                 previewVideo(forDark, file) { pickVideoWallpaper(forDark, file.nameWithoutExtension) }
             }
         } + listOf(
+            page(getString(R.string.video_stream), toggle(streaming)) {
+                prefs.edit().putBoolean("video_stream", !streaming).apply()
+                returnToControl(R.string.video_stream)
+            },
             page(getString(R.string.video_keep_one), toggle(keepOne)) {
                 val next = !keepOne
                 prefs.edit().putBoolean("video_keep_one", next).apply()
@@ -2297,6 +2314,7 @@ class MainActivity : Activity() {
 
         val styles = rows.map { r ->
             if (r.first == getString(R.string.video_keep_one)) RowStyle(sub = getString(R.string.video_keep_one_desc))
+            else if (r.first == getString(R.string.video_stream)) RowStyle(sub = getString(R.string.video_stream_desc))
             else null
         }
 
@@ -2323,6 +2341,7 @@ class MainActivity : Activity() {
             page(item.name, if (current == "video:${file.name}") CHOSEN else "") {
                 val back = { pickVideoScenesList(forDark, title, scenes, item.name, onBack) }
                 if (file.isFile && validVideo(file)) previewVideo(forDark, file, back)
+                else if (streamVideos()) streamScene(forDark, item)
                 else downloadVideo(forDark, item, file, back)
             }
         }
