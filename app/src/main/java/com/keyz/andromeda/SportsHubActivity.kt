@@ -125,6 +125,9 @@ class SportsHubActivity : Activity() {
         // The user's own playlist, when they set one: once it is read, the page draws again with its channels.
         Xtream.load(this) { got -> if (!got.isNullOrEmpty() && !isDestroyed && stack.isEmpty() && tab <= 2) { today = null; current() } }
         tab = intent.getIntExtra(EXTRA_TAB, 0).coerceIn(0, tabs.size - 1)
+        // Back from the player to a hub Android had closed meanwhile: the same tab, the same teams open, the cursor
+        // on the channel that played.
+        comeBack()
         showTab()
         tabs[tab].requestFocus()
         // The starter teams: once they are followed, the page on show asks again to include them.
@@ -147,6 +150,8 @@ class SportsHubActivity : Activity() {
             TvGuide.channels(this) { if (!isDestroyed && stack.isEmpty() && tab <= 2) { today = null; quiet = true; holdingFocus { current() } } }
         }
         started = true
+        // Still here after the player: the page and cursor already are where they were.
+        getSharedPreferences(RETURN, MODE_PRIVATE).edit().clear().apply()
     }
 
     override fun onPause() {
@@ -406,6 +411,7 @@ class SportsHubActivity : Activity() {
         val now = System.currentTimeMillis()
         var target: View? = null
         var firstChannel: View? = null
+        var played: View? = null
         teams.sortedBy { it.name.lowercase(Locale.getDefault()) }.forEach { team ->
             val key = "${team.sport}/${team.league}/${team.teamId}"
             val games = hubTeamGames(l.games, team.teamId, now, league = "${team.sport}/${team.league}")
@@ -444,6 +450,8 @@ class SportsHubActivity : Activity() {
                         val tiles = mine.map { st -> tile(st) } + chans.map { ch -> tile(ch) }
                         // Opening a team puts the cursor on its first channel, ready to play.
                         if (key == focusKey && firstChannel == null) firstChannel = tiles.first()
+                        val back = returnTile
+                        if (back != null && played == null) mine.indexOfFirst { it.name == back }.takeIf { it >= 0 }?.let { played = tiles[it] }
                         firstTile = tiles.first()
                         list.addView(shelf(tiles, dp(40)))
                     }
@@ -451,7 +459,8 @@ class SportsHubActivity : Activity() {
             }
         }
         list.addView(row(getString(R.string.hub_change_teams), "›") { push { sportsPage() } })
-        ((if (focusKey != null && focusKey in openTeams) firstChannel else null) ?: target)?.let { v -> list.post { v.requestFocus() } }
+        played?.let { returnTile = null }
+        (played ?: (if (focusKey != null && focusKey in openTeams) firstChannel else null) ?: target)?.let { v -> list.post { v.requestFocus() } }
     }
 
     private fun leaguesPage() {
@@ -994,7 +1003,27 @@ class SportsHubActivity : Activity() {
      * Plays a playlist channel in Andromeda's own player: the provider may be set up only here, in no IPTV app, and
      * IPTV apps don't take a channel handed to them anyway.
      */
-    private fun playStream(st: Xtream.Stream) = start(PlayerActivity.intent(this, st.name, Xtream.urls(st)))
+    private fun playStream(st: Xtream.Stream) {
+        // Kept in case Android closes the hub while the channel plays (see comeBack).
+        getSharedPreferences(RETURN, MODE_PRIVATE).edit().putLong("at", System.currentTimeMillis()).putInt("tab", tab)
+            .putStringSet("open", HashSet(openTeams)).putString("tile", st.name).apply()
+        start(PlayerActivity.intent(this, st.name, Xtream.urls(st)))
+    }
+
+    /** The playlist channel whose tile takes the cursor when My teams is drawn, after the player. */
+    private var returnTile: String? = null
+
+    /** Puts back the tab and open teams saved when a channel started playing, if that was in the last six hours. */
+    private fun comeBack() {
+        val p = getSharedPreferences(RETURN, MODE_PRIVATE)
+        val at = p.getLong("at", 0L)
+        if (at > 0L && System.currentTimeMillis() - at < 6 * 3_600_000L) {
+            tab = p.getInt("tab", tab).coerceIn(0, tabs.size - 1)
+            openTeams += p.getStringSet("open", emptySet()).orEmpty()
+            returnTile = p.getString("tile", null)
+        }
+        p.edit().clear().apply()
+    }
 
     /**
      * Every channel on the TV's guide that shows [g]: its own game channels ("NFL 07: Giants at Colts") first, then the
@@ -1110,6 +1139,7 @@ class SportsHubActivity : Activity() {
     companion object {
         /** Which tab opens first: 0 Live now, 1 Today, 2 My teams, 3 Leagues, 4 Settings. */
         const val EXTRA_TAB = "tab"
+        private const val RETURN = "sports-hub-return"
         private const val BACKGROUND = 0xFF070A14.toInt() // deep space blue
         private const val BACKGROUND_TOP = 0xFF141B38.toInt()
         private const val CARD = 0x17FFFFFF
