@@ -28,6 +28,8 @@ internal object TvGuide {
         kept?.takeIf { System.currentTimeMillis() - keptAt < 10 * 60_000L }?.let { return done(it) }
         val app = ctx.applicationContext
         Thread {
+            // Below the screen: on a slow TV box this work must never starve the remote's key presses.
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
             val list = read(app)
             kept = list
             keptAt = System.currentTimeMillis()
@@ -130,8 +132,27 @@ internal object TvGuide {
 private val hubNoise = setOf("us", "usa", "uk", "ca", "hd", "fhd", "uhd", "4k", "sd", "hevc", "east", "west", "e", "w", "tv", "channel", "network", "live")
 
 /** A channel name as plain words: "US: ESPN 2 HD" is [espn, 2], "ESPN+" is [espn, plus], "FOX (East)" is [fox]. */
-internal fun hubChannelWords(name: String): List<String> =
-    name.lowercase().replace("+", " plus ").split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() && it !in hubNoise }
+internal fun hubChannelWords(name: String): List<String> = hubKept(hubWordLists, name) {
+    name.lowercase().replace("+", " plus ").split(hubSplit).filter { it.isNotEmpty() && it !in hubNoise }
+}
+
+// Built once: a page can match hundreds of games against thousands of channels, and making these each time froze it.
+private val hubSplit = Regex("[^a-z0-9]+")
+private val hubSd = Regex("\\bSD\\b")
+private val hubWordLists = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+private val hubWordLines = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+/** [make]'s answer for [key], kept in [map] (emptied when it gets big, as a playlist can have tens of thousands). */
+private fun <V : Any> hubKept(map: java.util.concurrent.ConcurrentHashMap<String, V>, key: String, make: () -> V): V {
+    map[key]?.let { return it }
+    if (map.size > 60_000) map.clear()
+    return make().also { map[key] = it }
+}
+
+/** A name's words, lower case, as " giants at colts ", so a whole word is " word ". */
+private fun hubWordLine(name: String) = hubKept(hubWordLines, name) {
+    " " + name.lowercase().split(hubSplit).filter { it.isNotEmpty() }.joinToString(" ") + " "
+}
 
 // Words that, after a network's name, make another channel: Fox Sports is not FOX, ESPN News is not ESPN.
 private val hubOtherNetwork = setOf("sports", "sport", "news", "business", "deportes", "life", "kids", "soccer", "college",
@@ -167,15 +188,22 @@ internal fun hubTitleNames(title: String, teams: List<String>): Boolean {
  * An IPTV game channel shows the game when its name holds both teams as whole words: "NFL 07: 1pm Giants at Colts".
  * A team counts by its whole name ("Trail Blazers") or by one word of four letters or more; "Nets" is not "Hornets".
  */
-internal fun hubGameChannel(channel: String, teams: List<String>): Boolean {
-    if (teams.size < 2) return false
-    val words = " " + channel.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }.joinToString(" ") + " "
-    return teams.all { team ->
-        val parts = team.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
-        parts.isNotEmpty() && (" ${parts.joinToString(" ")} " in words || parts.any { it.length >= 4 && " $it " in words })
+internal fun hubGameChannel(channel: String, teams: List<String>): Boolean = hubGameMatcher(teams)?.invoke(channel) ?: false
+
+/** [hubGameChannel] for one game, with the teams' words worked out once; null without two teams. */
+private fun hubGameMatcher(teams: List<String>): ((String) -> Boolean)? {
+    if (teams.size < 2) return null
+    // Per team: its whole name as " trail blazers ", and its words of four letters or more as " blazers ".
+    val keys = teams.map { team ->
+        val parts = team.lowercase().split(hubSplit).filter { it.isNotEmpty() }
+        if (parts.isEmpty()) return null
+        listOf(" ${parts.joinToString(" ")} ") + parts.filter { it.length >= 4 }.map { " $it " }
     }
+    return { channel -> val words = hubWordLine(channel); keys.all { k -> k.any { it in words } } }
 }
 
 /** The game channels among [channels] by [name], the full-quality ones first ("NFL 07" before "NFL SD 07"). */
-internal fun <T> hubGameChannels(channels: List<T>, teams: List<String>, name: (T) -> String): List<T> =
-    channels.filter { hubGameChannel(name(it), teams) }.sortedBy { if (Regex("\\bSD\\b").containsMatchIn(name(it))) 1 else 0 }
+internal fun <T> hubGameChannels(channels: List<T>, teams: List<String>, name: (T) -> String): List<T> {
+    val match = hubGameMatcher(teams) ?: return emptyList()
+    return channels.filter { match(name(it)) }.sortedBy { if (hubSd.containsMatchIn(name(it))) 1 else 0 }
+}

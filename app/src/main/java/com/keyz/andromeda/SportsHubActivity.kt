@@ -47,6 +47,9 @@ import java.util.concurrent.Executors
  */
 class SportsHubActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
+    // A tab the cursor moved to whose page is still to be drawn (see TAB_REST_MS).
+    private var pendingTab = false
+    private val switchTab = Runnable { pendingTab = false; showTab() }
     private lateinit var tabRow: LinearLayout
     private lateinit var list: LinearLayout
     private lateinit var scroll: ScrollView
@@ -93,9 +96,10 @@ class SportsHubActivity : Activity() {
                 background = GradientDrawable().apply { cornerRadius = dp(20).toFloat() }
                 setOnFocusChangeListener { _, has ->
                     paintTabs()
-                    if (has && tab != i) { tab = i; stack.clear(); showTab() }
+                    // The page follows once the cursor rests on the tab, so passing over tabs draws nothing.
+                    if (has && tab != i) { tab = i; stack.clear(); paintTabs(); ui.removeCallbacks(switchTab); pendingTab = true; ui.postDelayed(switchTab, TAB_REST_MS) }
                 }
-                setOnClickListener { stack.clear(); showTab(); focusList() }
+                setOnClickListener { ui.removeCallbacks(switchTab); pendingTab = false; stack.clear(); showTab(); focusList() }
             }
             tabs += t
             tabRow.addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -162,6 +166,7 @@ class SportsHubActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        ui.removeCallbacks(switchTab)
         logoIo.shutdownNow()
         transfer?.stop()
     }
@@ -191,6 +196,11 @@ class SportsHubActivity : Activity() {
                 }
                 return true
             }
+        }
+        // Down from a tab whose page has not followed yet draws it first, so the cursor lands on that page.
+        if (e.action == KeyEvent.ACTION_DOWN && e.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && pendingTab && currentFocus in tabs) {
+            ui.removeCallbacks(switchTab)
+            switchTab.run()
         }
         // Up from the first row goes back to the tabs, to the tab on show.
         if (e.action == KeyEvent.ACTION_DOWN && e.keyCode == KeyEvent.KEYCODE_DPAD_UP) {
@@ -267,6 +277,8 @@ class SportsHubActivity : Activity() {
         transfer?.stop()
         transfer = null
         current = draw
+        // A setting changed on the page before (an app picked for a league) can change a game's channels.
+        memos.clear()
         quiet = false
         keep = null
         refresh?.let(ui::removeCallbacks)
@@ -993,10 +1005,9 @@ class SportsHubActivity : Activity() {
     }
 
     /** The game's channels in the user's own playlist ("NFL 07: 1pm Giants at Colts"), full quality first. */
-    private fun playlistChannels(g: SportsGame): List<Xtream.Stream> {
+    private fun playlistChannels(g: SportsGame): List<Xtream.Stream> = memo("playlist", g) {
         val teams = listOfNotNull(g.away?.name, g.home?.name)
-        if (g.state == "post" || teams.size < 2) return emptyList()
-        return hubGameChannels(Xtream.known(), teams) { it.name }.take(12)
+        if (g.state == "post" || teams.size < 2) emptyList() else hubGameChannels(Xtream.known(), teams) { it.name }.take(12)
     }
 
     /**
@@ -1029,23 +1040,39 @@ class SportsHubActivity : Activity() {
      * Every channel on the TV's guide that shows [g]: its own game channels ("NFL 07: Giants at Colts") first, then the
      * networks ESPN lists for it (FOX) in each app that shares them. None for a game that is over.
      */
-    private fun watchChannels(g: SportsGame): List<TvGuide.Channel> {
-        if (g.state == "post") return emptyList()
-        val nets = hubGuideMatches(g.channels, TvGuide.known(), { it.name }, { it.pkg }, SportsHub.app(this, g.league)).map { it.second }
-        return (gameChannels(g) + nets).distinctBy { it.pkg + "|" + it.name }
+    private fun watchChannels(g: SportsGame): List<TvGuide.Channel> = memo("watch", g) {
+        if (g.state == "post") emptyList() else {
+            val nets = hubGuideMatches(g.channels, TvGuide.known(), { it.name }, { it.pkg }, SportsHub.app(this, g.league)).map { it.second }
+            (gameChannels(g) + nets).distinctBy { it.pkg + "|" + it.name }
+        }
     }
 
     /** The game's own channels on the TV's guide, by both team names; none for a game that is over. */
-    private fun gameChannels(g: SportsGame): List<TvGuide.Channel> {
+    private fun gameChannels(g: SportsGame): List<TvGuide.Channel> = memo("game", g) {
         val teams = listOfNotNull(g.away?.name, g.home?.name)
-        if (g.state == "post" || teams.size < 2) return emptyList()
-        return hubGameChannels(TvGuide.known(), teams) { it.name }
+        if (g.state == "post" || teams.size < 2) emptyList() else hubGameChannels(TvGuide.known(), teams) { it.name }
     }
 
     /** The channel one press opens: the first of the game's channels the guide has, the league's own app first. */
-    private fun direct(g: SportsGame): Pair<String, TvGuide.Channel>? =
-        if (g.state == "post") null
-        else hubGuideMatches(g.channels, TvGuide.known(), { it.name }, { it.pkg }, SportsHub.app(this, g.league)).firstOrNull()
+    private fun direct(g: SportsGame): Pair<String, TvGuide.Channel>? = memo("direct", g) {
+        listOfNotNull(if (g.state == "post") null
+            else hubGuideMatches(g.channels, TvGuide.known(), { it.name }, { it.pkg }, SportsHub.app(this, g.league)).firstOrNull())
+    }.firstOrNull()
+
+    // Each game's channels, worked out once while the TV's guide and the playlist stay the same: drawing Today asks
+    // for hundreds of games, several times each, and doing the matching every time froze the hub.
+    private val memos = HashMap<String, List<Any>>()
+    private var memoGuide: Any? = null
+    private var memoPlaylist: Any? = null
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : Any> memo(kind: String, g: SportsGame, make: () -> List<T>): List<T> {
+        val guide = TvGuide.known()
+        val playlist = Xtream.known()
+        if (guide !== memoGuide || playlist !== memoPlaylist) { memos.clear(); memoGuide = guide; memoPlaylist = playlist }
+        val key = "$kind|${g.id}|${g.state}|${g.league}"
+        return memos.getOrPut(key) { make() } as List<T>
+    }
 
     /** "LIVE · 3rd · 8:12 · NFL", "Today 8:20 PM · NFL", or "Final · NFL". */
     private fun sub(g: SportsGame): CharSequence {
@@ -1139,6 +1166,8 @@ class SportsHubActivity : Activity() {
     companion object {
         /** Which tab opens first: 0 Live now, 1 Today, 2 My teams, 3 Leagues, 4 Settings. */
         const val EXTRA_TAB = "tab"
+        // How long the cursor rests on a tab before its page is drawn.
+        private const val TAB_REST_MS = 350L
         private const val RETURN = "sports-hub-return"
         private const val BACKGROUND = 0xFF070A14.toInt() // deep space blue
         private const val BACKGROUND_TOP = 0xFF141B38.toInt()

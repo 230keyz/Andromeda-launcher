@@ -105,6 +105,8 @@ internal object Xtream {
         loading = true
         val app = ctx.applicationContext
         Thread {
+            // Below the screen: on a slow TV box this work must never starve the remote's key presses.
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
             val list = try {
                 read(app, force)
             } catch (e: Exception) {
@@ -120,7 +122,7 @@ internal object Xtream {
     private fun read(ctx: Context, force: Boolean): List<Stream> {
         val f = file(ctx)
         if (!force && f.exists() && System.currentTimeMillis() - f.lastModified() < KEPT) {
-            return f.readLines().mapNotNull { line -> line.split('\t').takeIf { it.size == 3 }?.let { Stream(it[0], it[1], it[2]) } }
+            return f.useLines { lines -> lines.mapNotNull { line -> line.split('\t').takeIf { it.size == 3 }?.let { Stream(it[0], it[1], it[2]) } }.toList() }
         }
         val out = ArrayList<Stream>()
         var read = 0
@@ -133,7 +135,7 @@ internal object Xtream {
             }
         }
         if (read == 0) throw java.io.IOException("no playlist could be read")
-        f.writeText(out.joinToString("\n") { "${it.name}\t${it.group}\t${it.url}" })
+        f.bufferedWriter().use { w -> out.forEach { w.write("${it.name}\t${it.group}\t${it.url}\n") } }
         return out
     }
 
@@ -144,14 +146,32 @@ internal object Xtream {
             for (i in 0 until a.length()) a.optJSONObject(i)?.let { groups[it.optString("category_id")] = it.optString("category_name") }
         }
         val out = ArrayList<Stream>()
-        JSONArray(get("$api&action=get_live_streams")).let { a ->
-            for (i in 0 until a.length()) {
-                val o = a.optJSONObject(i) ?: continue
-                val name = o.optString("name").replace('\t', ' ').replace('\n', ' ').trim()
-                val id = o.optString("stream_id")
-                if (name.isEmpty() || id.isEmpty()) continue
-                out += Stream(name, groups[o.optString("category_id")].orEmpty().replace('\t', ' ').replace('\n', ' '),
-                    "${p.server}/live/${enc(p.user)}/${enc(p.pass)}/$id.ts")
+        // Read as it arrives, keeping only three fields: a big playlist's list is tens of MB as one piece of text.
+        open("$api&action=get_live_streams") { input ->
+            android.util.JsonReader(input.bufferedReader()).use { r ->
+                r.beginArray()
+                while (r.hasNext()) {
+                    var name = ""
+                    var id = ""
+                    var cat = ""
+                    r.beginObject()
+                    while (r.hasNext()) {
+                        val key = r.nextName()
+                        if (r.peek() == android.util.JsonToken.NULL) { r.nextNull(); continue }
+                        when (key) {
+                            "name" -> name = if (r.peek() == android.util.JsonToken.STRING) r.nextString() else { r.skipValue(); "" }
+                            "stream_id" -> id = if (r.peek() == android.util.JsonToken.STRING || r.peek() == android.util.JsonToken.NUMBER) r.nextString() else { r.skipValue(); "" }
+                            "category_id" -> cat = if (r.peek() == android.util.JsonToken.STRING || r.peek() == android.util.JsonToken.NUMBER) r.nextString() else { r.skipValue(); "" }
+                            else -> r.skipValue()
+                        }
+                    }
+                    r.endObject()
+                    name = name.replace('\t', ' ').replace('\n', ' ').trim()
+                    if (name.isEmpty() || id.isEmpty()) continue
+                    out += Stream(name, groups[cat].orEmpty().replace('\t', ' ').replace('\n', ' '),
+                        "${p.server}/live/${enc(p.user)}/${enc(p.pass)}/$id.ts")
+                }
+                r.endArray()
             }
         }
         return out
@@ -159,7 +179,9 @@ internal object Xtream {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    private fun get(url: String): String {
+    private fun get(url: String): String = open(url) { it.bufferedReader().readText() }
+
+    private fun <T> open(url: String, read: (java.io.InputStream) -> T): T {
         val c = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 60_000
@@ -167,7 +189,7 @@ internal object Xtream {
         }
         try {
             if (c.responseCode != 200) throw java.io.IOException("HTTP ${c.responseCode}")
-            return c.inputStream.bufferedReader().use { it.readText() }
+            return c.inputStream.use(read)
         } finally {
             c.disconnect()
         }
