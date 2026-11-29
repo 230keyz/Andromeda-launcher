@@ -393,3 +393,16 @@ internal fun hubWatchApps(picked: String?, ticked: Set<String>?, installed: List
         ?: installed.filter { (p, l) -> hubLooksLikeIptv(p, l) }.map { it.first }
     return (listOfNotNull(picked) + rest).filter { it in have }.distinct()
 }
+
+/** The group an IPTV playlist usually files a league's games under ("NFL", "NCAA football"); null when there's none. */
+internal fun hubGroup(leagueKey: String): String? = when (leagueKey) {
+    "football/nfl" -> "NFL"
+    "football/college-football" -> "NCAA football"
+    "basketball/nba" -> "NBA"
+    "basketball/wnba" -> "WNBA"
+    "basketball/mens-college-basketball" -> "NCAA basketball"
+    "baseball/mlb" -> "MLB"
+    "hockey/nhl" -> "NHL"
+    "mma/ufc" -> "UFC"
+    else -> null
+}

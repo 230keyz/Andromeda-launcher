@@ -148,4 +148,8 @@ class SportsHubTest {
         assertEquals(listOf("com.tub.player", "ar.tvplayer.tv"), hubWatchApps("com.tub.player", null, tv))
     @Test fun tickedAppsReplaceFound() = assertEquals(listOf("com.netflix.ninja"), hubWatchApps(null, setOf("com.netflix.ninja", "gone"), tv))
     @Test fun noneTickedIsNone() = assertTrue(hubWatchApps(null, emptySet(), tv).isEmpty())
+
+    @Test fun nflGamesAreInTheNflGroup() = assertEquals("NFL", hubGroup("football/nfl"))
+    @Test fun collegeFootballGroup() = assertEquals("NCAA football", hubGroup("football/college-football"))
+    @Test fun soccerHasNoGroup() = assertEquals(null, hubGroup("soccer/eng.1"))
 }

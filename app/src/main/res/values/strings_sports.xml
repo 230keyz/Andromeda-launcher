@@ -70,4 +70,6 @@
     <string name="hub_n_apps">%1$d apps</string>
     <string name="hub_apps_about">Each ticked app gets its own Watch on row on every game. Andromeda ticks the IPTV apps it finds (TiviMate, TubPlayer, Channelbox and the like). Press OK on an app to tick or untick it.</string>
     <string name="hub_app_ticked">✓ On every game</string>
+    <string name="hub_look_for_or_group">Look for %1$s, or in the %2$s group</string>
+    <string name="hub_look_in_group">Look in the %1$s group</string>
 </resources>
