@@ -398,6 +398,9 @@ class SportsHubActivity : Activity() {
             push { appsPage(null) }
         })
         list.addView(row(getString(R.string.hub_app_league), "›") { push { appLeaguesPage() } })
+        list.addView(row(getString(R.string.hub_apps), watchApps(null).size.takeIf { it > 0 }?.let { getString(R.string.hub_n_apps, it) } ?: "›") {
+            push { watchAppsPage() }
+        })
         list.addView(row(getString(R.string.hub_mine), SportsHub.mine(this)?.size?.let { getString(R.string.hub_n_mine, it) } ?: getString(R.string.hub_mine_unset)) {
             push { minePage() }
         })
@@ -512,6 +515,29 @@ class SportsHubActivity : Activity() {
     }
 
     /** Watch app for one league: each league with its own app, or the one for every game. */
+    /** The apps (besides [picked]) every game offers, from what was ticked, or the IPTV players on this TV. */
+    private fun watchApps(picked: String?): List<String> =
+        hubWatchApps(picked, SportsHub.watchApps(this), apps().map { (pkg, info) -> pkg to info.loadLabel(packageManager).toString() })
+
+    /** Watch apps: OK ticks an app, so every game gets a Watch on row for it. */
+    private fun watchAppsPage(focus: Int = -1) {
+        clear()
+        list.addView(header(getString(R.string.hub_apps)))
+        list.addView(note(getString(R.string.hub_apps_about)))
+        val on = watchApps(null)
+        var target: View? = null
+        apps().forEachIndexed { i, (pkg, info) ->
+            val have = pkg in on
+            val v = row(info.loadLabel(packageManager).toString(), getString(if (have) R.string.hub_app_ticked else R.string.hub_have_not), icon = info) {
+                SportsHub.setWatchApp(this, pkg, !have, on)
+                watchAppsPage(i)
+            }
+            if (i == focus) target = v
+            list.addView(v)
+        }
+        target?.let { v -> list.post { v.requestFocus() } }
+    }
+
     private fun appLeaguesPage() {
         clear()
         list.addView(header(getString(R.string.hub_app_league)))
@@ -576,19 +602,28 @@ class SportsHubActivity : Activity() {
                 list.addView(row(getString(R.string.hub_watch_on, appName(pkg) ?: pkg), ch, icon = resolve(pkg)) { open(pkg) })
             }
         }
-        // The user's own app: opens it, and says which channel to look for when it could not go straight there.
-        picked?.let { pkg ->
-            val mine = SportsHub.mine(this)
-            val look = hubLookFor(g.channels, mine)
-            // They said which channels their app has, and this game is on none of them.
-            val missing = mine != null && g.channels.isNotEmpty() && look == null
-            if (missing) list.addView(note(getString(R.string.hub_not_mine_long, appName(pkg) ?: pkg)))
-            list.addView(row(getString(R.string.hub_watch_on, appName(pkg) ?: pkg), when {
+        // The user's own apps (their IPTV players): each opens, and says which channel to look for.
+        val mine = SportsHub.mine(this)
+        val look = hubLookFor(g.channels, mine)
+        // They said which channels their playlist has, and this game is on none of them.
+        val missing = mine != null && g.channels.isNotEmpty() && look == null
+        val own = watchApps(picked)
+        // Playlists file games under a league group too ("NFL"), which often has the game when no channel does.
+        val group = hubGroup(g.league)
+        if (own.isNotEmpty()) {
+            list.addView(header(getString(R.string.hub_your_apps)))
+            if (missing && group == null) list.addView(note(getString(R.string.hub_not_mine_long, own.joinToString(", ") { appName(it) ?: it })))
+        }
+        own.forEach { pkg ->
+            val hint = when {
+                look != null && group != null -> getString(R.string.hub_look_for_or_group, look, group)
                 look != null -> getString(R.string.hub_look_for, look)
+                group != null -> getString(R.string.hub_look_in_group, group)
                 missing -> getString(R.string.hub_not_mine)
-                else -> getString(R.string.hub_your_pick)
-            }, icon = resolve(pkg)) {
-                look?.let { toast(getString(R.string.hub_look_for, it)) }
+                else -> null
+            }
+            list.addView(row(getString(R.string.hub_watch_on, appName(pkg) ?: pkg), hint ?: getString(R.string.hub_your_pick), icon = resolve(pkg)) {
+                hint?.takeIf { look != null || group != null }?.let { toast(it) }
                 open(pkg)
             })
             any = true

@@ -57,12 +57,19 @@
     <string name="hub_found_none">No app shares its channels with the TV here. Your watch app still opens, and Andromeda tells you which channel to look for.</string>
     <string name="hub_found_app">%1$s · %2$d</string>
     <string name="hub_mine">My channels</string>
-    <string name="hub_mine_unset">Not set</string>
+    <string name="hub_mine_unset">None ticked yet ›</string>
     <string name="hub_n_mine">%1$d channels</string>
-    <string name="hub_mine_about">Tick the channels your IPTV playlist has. Then each game says which of its channels to look for, or that it\'s not on yours.</string>
+    <string name="hub_mine_about">Go down the list. On each channel your IPTV playlist has, press OK so it says ✓ I have it. Press OK again to untick. It saves by itself, so press Back when you\'re done.</string>
     <string name="hub_have">✓ I have it</string>
-    <string name="hub_have_not">—</string>
+    <string name="hub_have_not">Press OK to tick</string>
     <string name="hub_mine_reset">Clear my channels</string>
     <string name="hub_not_mine">Not on your channels</string>
-    <string name="hub_not_mine_long">This game isn\'t on any channel you have in %1$s. Try the apps below, or pick your channels in Settings › My channels.</string>
+    <string name="hub_not_mine_long">This game isn\'t on any channel you have in %1$s. Try the apps above, or pick your channels in Settings › My channels.</string>
+    <string name="hub_your_apps">Your IPTV apps</string>
+    <string name="hub_apps">Watch apps on every game</string>
+    <string name="hub_n_apps">%1$d apps</string>
+    <string name="hub_apps_about">Each ticked app gets its own Watch on row on every game. Andromeda ticks the IPTV apps it finds (TiviMate, TubPlayer, Channelbox and the like). Press OK on an app to tick or untick it.</string>
+    <string name="hub_app_ticked">✓ On every game</string>
+    <string name="hub_look_for_or_group">Look for %1$s, or in the %2$s group</string>
+    <string name="hub_look_in_group">Look in the %1$s group</string>
 </resources>

@@ -67,6 +67,18 @@ internal object SportsHub {
         prefs(ctx).edit().apply { if (pkg == null) remove(key) else putString(key, pkg) }.apply()
     }
 
+    /** The apps every game offers a Watch on row for (packages). Unset: the IPTV apps found on the TV ([hubLooksLikeIptv]). */
+    const val PREF_APPS = "hub_watch_apps"
+
+    fun watchApps(ctx: Context): Set<String>? = prefs(ctx).getStringSet(PREF_APPS, null)
+
+    /** Ticks or unticks [pkg]; the first change starts from [now], what the page showed. */
+    fun setWatchApp(ctx: Context, pkg: String, on: Boolean, now: Collection<String>) {
+        val set = (watchApps(ctx) ?: now.toSet()).toMutableSet()
+        if (on) set += pkg else set -= pkg
+        prefs(ctx).edit().putStringSet(PREF_APPS, set).apply()
+    }
+
     /**
      * The teams this TV starts with, by league and ESPN's full name. They are followed once per league, the first
      * time the hub opens with the network up; unfollowing one later sticks. Matching by name, not by ESPN's number,
@@ -358,4 +370,39 @@ internal fun hubTitle(g: SportsGame): String {
         g.state == "pre" || g.state == "post" && !g.completed -> "${a.name} at ${h.name}"
         else -> "${a.name} ${a.score.ifEmpty { "0" }} – ${h.score.ifEmpty { "0" }} ${h.name}"
     }
+}
+
+// ---------- watch apps ----------
+
+/** Words in an app's name or package that say it plays an IPTV playlist (TiviMate, TubPlayer, Channelbox, Smarters...). */
+private val hubIptvWords = listOf("iptv", "tivimate", "tiviate", "tvplayer", "tubplayer", "tub player", "channelbox", "channel box",
+    "smarters", "xciptv", "ott navigator", "ottnavigator", "perfect player", "sparkle", "purple", "televizo", "m3u", "xtream")
+
+internal fun hubLooksLikeIptv(pkg: String, label: String): Boolean {
+    val words = "${pkg.lowercase()} ${label.lowercase()}"
+    return hubIptvWords.any { it in words }
+}
+
+/**
+ * The apps a game offers, in order: the one picked for its league (or every game), then the ticked watch apps, or,
+ * when none were ticked, every installed app that looks like an IPTV player. [installed] is (package, name).
+ */
+internal fun hubWatchApps(picked: String?, ticked: Set<String>?, installed: List<Pair<String, String>>): List<String> {
+    val have = installed.map { it.first }.toSet()
+    val rest = ticked?.let { t -> installed.map { it.first }.filter { it in t } }
+        ?: installed.filter { (p, l) -> hubLooksLikeIptv(p, l) }.map { it.first }
+    return (listOfNotNull(picked) + rest).filter { it in have }.distinct()
+}
+
+/** The group an IPTV playlist usually files a league's games under ("NFL", "NCAA football"); null when there's none. */
+internal fun hubGroup(leagueKey: String): String? = when (leagueKey) {
+    "football/nfl" -> "NFL"
+    "football/college-football" -> "NCAA football"
+    "basketball/nba" -> "NBA"
+    "basketball/wnba" -> "WNBA"
+    "basketball/mens-college-basketball" -> "NCAA basketball"
+    "baseball/mlb" -> "MLB"
+    "hockey/nhl" -> "NHL"
+    "mma/ufc" -> "UFC"
+    else -> null
 }

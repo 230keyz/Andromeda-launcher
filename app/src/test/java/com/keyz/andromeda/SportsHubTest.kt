@@ -137,4 +137,19 @@ class SportsHubTest {
     @Test fun lookForFirstWhenNotSaid() = assertEquals("USA Net", hubLookFor(listOf("USA Net", "Universo"), null))
     @Test fun lookForOneTheyHave() = assertEquals("Universo", hubLookFor(listOf("USA Net", "Universo"), setOf("universo")))
     @Test fun lookForNoneTheyHave() = assertEquals(null, hubLookFor(listOf("USA Net"), setOf("espn")))
+
+    // ---------- watch apps ----------
+
+    private val tv = listOf("ar.tvplayer.tv" to "TiviMate", "com.tub.player" to "TubPlayer", "com.netflix.ninja" to "Netflix",
+        "com.cbs.ott" to "Paramount+")
+
+    @Test fun iptvAppsAreFound() = assertEquals(listOf("ar.tvplayer.tv", "com.tub.player"), hubWatchApps(null, null, tv))
+    @Test fun pickedAppComesFirstOnce() =
+        assertEquals(listOf("com.tub.player", "ar.tvplayer.tv"), hubWatchApps("com.tub.player", null, tv))
+    @Test fun tickedAppsReplaceFound() = assertEquals(listOf("com.netflix.ninja"), hubWatchApps(null, setOf("com.netflix.ninja", "gone"), tv))
+    @Test fun noneTickedIsNone() = assertTrue(hubWatchApps(null, emptySet(), tv).isEmpty())
+
+    @Test fun nflGamesAreInTheNflGroup() = assertEquals("NFL", hubGroup("football/nfl"))
+    @Test fun collegeFootballGroup() = assertEquals("NCAA football", hubGroup("football/college-football"))
+    @Test fun soccerHasNoGroup() = assertEquals(null, hubGroup("soccer/eng.1"))
 }
