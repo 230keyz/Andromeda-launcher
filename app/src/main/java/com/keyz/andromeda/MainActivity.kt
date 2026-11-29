@@ -510,6 +510,7 @@ class MainActivity : Activity() {
             R.id.wifi to { unlock { openSettings(Settings.ACTION_WIFI_SETTINGS) } },
             R.id.sourcesButton to { showSources(findViewById(R.id.sourcesButton)) },
             R.id.allAppsButton to { openAllApps() },
+            R.id.sportsButton to { openSportsHub() },
             R.id.systemSettings to { unlock { openSettings(Settings.ACTION_SETTINGS) } },
             R.id.launcherSettings to { unlock { openLauncherSettings() } },
             R.id.powerButton to { powerDialog() },
@@ -5779,14 +5780,38 @@ class MainActivity : Activity() {
 
     /** The bar's icons in their default order, with the key each is saved under. */
     private val TOP_KEYS = linkedMapOf(R.id.wifi to "wifi", R.id.sourcesButton to "sources", R.id.allAppsButton to "apps",
-        R.id.systemSettings to "system", R.id.launcherSettings to "plume", R.id.wallpaperButton to "wallpaper", R.id.timerButton to "timer", R.id.powerButton to "power",
+        R.id.sportsButton to "sports", R.id.systemSettings to "system", R.id.launcherSettings to "plume", R.id.wallpaperButton to "wallpaper", R.id.timerButton to "timer", R.id.powerButton to "power",
         R.id.recentsButton to "recents", R.id.screensaverButton to "screensaver")
 
     /** The icons the bar shows, in order: the saved list, or all of them. Plume settings is always on it. */
     private fun topOrder(): List<Int> {
         val all = TOP_KEYS.values.toList()
+        addSportsOnce()
         // Power, Recent apps and Screensaver are not on the bar until someone adds them.
         return keys(TopBar.parse(prefs.getString("top_bar", null), all, all - setOf("power", "recents", "screensaver"), "plume"))
+    }
+
+    /**
+     * The Sports button came after many bars were saved: it joins a saved bar once, after All apps, when the bar has
+     * room. Taken off later, it stays off.
+     */
+    private fun addSportsOnce() {
+        if (prefs.getBoolean("top_sports_added", false)) return
+        val edit = prefs.edit().putBoolean("top_sports_added", true)
+        prefs.getString("top_bar", null)?.split(',')?.let { order ->
+            if ("sports" !in order && order.count { it != "sources" } < TopBar.MAX)
+                edit.putString("top_bar", TopBar.addAfter(order, "sports", "apps").joinToString(","))
+        }
+        edit.apply()
+    }
+
+    /** The Sports Hub, over the home screen. */
+    private fun openSportsHub() {
+        try {
+            startActivity(Intent(this, SportsHubActivity::class.java))
+        } catch (e: Exception) {
+            android.util.Log.w("Andromeda", "sports hub failed ($e)")
+        }
     }
 
     private fun hasSources() = sources.isNotEmpty() || cvteSourcePanel != null

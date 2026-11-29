@@ -350,20 +350,51 @@ internal object CueSports {
             l.teams -> sportsDays(now).map { "$BASE/${l.key}/scoreboard" + sportsQuery(l.query, it) }
             else -> listOf("$BASE/${l.key}/scoreboard" + sportsQuery(l.query, null))
         }
-        urls.flatMap { url ->
-            val j = cueJson(url)
-            // The cricket panel holds one scoreboard per series under "scores"; a league's scoreboard is one.
-            val boards = j.optJSONArray("scores")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } ?: listOf(j)
-            boards.flatMap { b ->
-                val logo = b.optJSONArray("leagues")?.optJSONObject(0)?.optJSONArray("logos")?.optJSONObject(0)?.optString("href")?.ifEmpty { null }
-                val events = b.optJSONArray("events")
-                if (events == null) emptyList() else (0 until events.length()).mapNotNull { game(l, events.optJSONObject(it), logo) }
-            }
-        }.distinctBy { it.id }.also { lastBoard[l.key] = it }
+        board(l, urls).also { lastBoard[l.key] = it }
     } catch (e: Exception) {
         android.util.Log.w("Andromeda", "sports scoreboard ${l.key} failed ($e)")
         null
     }
+
+    /**
+     * For the Sports Hub: a league's games on one ESPN [day] ("20261129"), or its scoreboard without a date for the
+     * leagues with no teams list (a race weekend, a tournament). Null when the request fails. Blocks: call it off the
+     * main thread.
+     */
+    internal fun day(l: League, day: String?): List<SportsGame>? = try {
+        board(l, listOf(when {
+            l.league == PANEL -> "$BASE/${l.sport}/$PANEL"
+            else -> "$BASE/${l.key}/scoreboard" + sportsQuery(l.query, day?.takeIf { l.teams })
+        }))
+    } catch (e: Exception) {
+        android.util.Log.w("Andromeda", "sports hub ${l.key} $day failed ($e)")
+        null
+    }
+
+    /**
+     * For the Sports Hub: one team's season, played and to come. A football (soccer) team's schedule holds only its
+     * results, so its fixtures are a second request. Null when the request fails. Blocks: call it off the main thread.
+     */
+    internal fun schedule(t: FollowedTeam): List<SportsGame>? = try {
+        val l = LEAGUES.firstOrNull { it.key == "${t.sport}/${t.league}" } ?: League(t.sport, t.league, t.league, 0)
+        val url = "$BASE/${l.key}/teams/${t.teamId}/schedule"
+        board(l, if (t.sport == "soccer") listOf(url, "$url?fixture=true") else listOf(url))
+    } catch (e: Exception) {
+        android.util.Log.w("Andromeda", "sports hub schedule ${t.sport}/${t.league}/${t.teamId} failed ($e)")
+        null
+    }
+
+    /** Every game on the scoreboards (or team schedules) at [urls], each once. Throws when a request fails. */
+    private fun board(l: League, urls: List<String>): List<SportsGame> = urls.flatMap { url ->
+        val j = cueJson(url)
+        // The cricket panel holds one scoreboard per series under "scores"; a league's scoreboard is one.
+        val boards = j.optJSONArray("scores")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } ?: listOf(j)
+        boards.flatMap { b ->
+            val logo = b.optJSONArray("leagues")?.optJSONObject(0)?.optJSONArray("logos")?.optJSONObject(0)?.optString("href")?.ifEmpty { null }
+            val events = b.optJSONArray("events")
+            if (events == null) emptyList() else (0 until events.length()).mapNotNull { game(l, events.optJSONObject(it), logo) }
+        }
+    }.distinctBy { it.id }
 
     private fun game(l: League, e: JSONObject?, leagueLogo: String?): SportsGame? {
         e ?: return null
@@ -375,12 +406,16 @@ internal object CueSports {
             val s = sides?.optJSONObject(i) ?: continue
             // Racers, players and fighters are athletes, not teams; those events show by name.
             val t = s.optJSONObject("team") ?: continue
+            // A scoreboard's score is "27"; a team schedule's is {"value": 27.0, "displayValue": "27"}, and its logo
+            // is the first of "logos".
+            val score = s.optJSONObject("score")?.optString("displayValue") ?: s.optString("score")
             val side = SportsSide(t.optString("id"), t.optString("abbreviation"),
-                t.optString("shortDisplayName").ifEmpty { t.optString("displayName") }, s.optString("score"),
-                t.optString("logo").ifEmpty { null })
+                t.optString("shortDisplayName").ifEmpty { t.optString("displayName") }, score,
+                t.optString("logo").ifEmpty { t.optJSONArray("logos")?.optJSONObject(0)?.optString("href").orEmpty() }.ifEmpty { null })
             if (s.optString("homeAway") == "home") home = side else away = side
         }
-        val status = e.optJSONObject("status")
+        // A team schedule keeps the status on the competition only.
+        val status = e.optJSONObject("status") ?: c?.optJSONObject("status")
         val type = status?.optJSONObject("type") ?: return null
         // Cricket scores ("339 & 169/7 (58 ov)") are too long for the pill, and races, tournaments and fights have no
         // two teams, so those show by name with ESPN's summary ("Zimbabwe lead by 291 runs") or status ("Lap 34/71").
@@ -392,7 +427,24 @@ internal object CueSports {
         return SportsGame(e.optString("id").ifEmpty { return null }, l.key, sportsTime(e.optString("date")), type.optString("state"),
             type.optBoolean("completed"), text("shortDetail"), text("detail"), away, home,
             if (named) sportsShortName(e.optString("shortName").ifEmpty { e.optString("name") }).ifEmpty { return null } else null, leagueLogo,
-            cricket = l.sport == "cricket" && away != null && home != null)
+            cricket = l.sport == "cricket" && away != null && home != null, channels = channels(c))
+    }
+
+    /**
+     * Who shows the game, as ESPN names them ("Prime Video", "CBS"): a scoreboard's "broadcasts" have "names", a
+     * team schedule's have "media". Mostly the US channels.
+     */
+    private fun channels(c: JSONObject?): List<String> {
+        val out = ArrayList<String>()
+        for (k in listOf("broadcasts", "geoBroadcasts")) {
+            val a = c?.optJSONArray(k) ?: continue
+            for (i in 0 until a.length()) {
+                val b = a.optJSONObject(i) ?: continue
+                b.optJSONArray("names")?.let { n -> for (j in 0 until n.length()) out += n.optString(j) }
+                b.optJSONObject("media")?.optString("shortName")?.let { out += it }
+            }
+        }
+        return out.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
     }
 
     // ---------- items ----------
@@ -454,7 +506,7 @@ internal object CueSports {
     fun max(ctx: Context) = prefs(ctx).getInt("isl_sports_max", 1).coerceIn(1, 3)
 
     /** "IND at PHI", or the event's name when it shows by name. */
-    private fun label(ctx: Context, g: SportsGame) = g.name ?: ctx.getString(R.string.isl_sports_at, g.away?.abbreviation, g.home?.abbreviation)
+    internal fun label(ctx: Context, g: SportsGame) = g.name ?: ctx.getString(R.string.isl_sports_at, g.away?.abbreviation, g.home?.abbreviation)
 
     /**
      * What is going on in a live cricket match, in words anyone can read: "ABT batting · 28.1 ov", then ESPN's
@@ -476,7 +528,7 @@ internal object CueSports {
         g.away?.name, g.away?.score.orEmpty().ifEmpty { "0" }, g.home?.name, g.home?.score.orEmpty().ifEmpty { "0" }, state)
 
     // The launcher's own time format when the user set one, else the TV's 12 or 24 hour setting.
-    private fun clock(ctx: Context, time: Long): String {
+    internal fun clock(ctx: Context, time: Long): String {
         val pattern = prefs(ctx).getString(ClockFormat.TIME.key, null)?.takeIf(ClockFormat.TIME::accepts)
             ?: if (DateFormat.is24HourFormat(ctx)) "HH:mm" else "h:mm a"
         return DateFormat.format(pattern, time).toString()
@@ -544,6 +596,8 @@ internal class SportsGame(
     val name: String? = null, val logo: String? = null,
     /** A cricket match between two teams: it shows both scores, not ESPN's summary. */
     val cricket: Boolean = false,
+    /** Who shows it ("Prime Video", "CBS"), for the Sports Hub's Watch on. */
+    val channels: List<String> = emptyList(),
 )
 
 /** ESPN's "2026-11-15T18:00Z" (no seconds) as wall-clock ms, or 0 when it does not read. */

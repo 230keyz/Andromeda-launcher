@@ -14,6 +14,14 @@ Write every entry in ASD-STE100 Simplified Technical English:
 
 Put changes that are not released under `## Unreleased`. Rename that heading to the version number when you release.
 
+## Unreleased
+
+### New
+- **Sports Hub.** A trophy button on the top bar opens every game of your teams and leagues: **Live now**, **Today**, **My teams** (last result and next games), and **Leagues** (any league's next 7 days).
+- **Watch on.** Press OK on a game to open the app you picked for that league, such as your IPTV app, or an installed app for the game's channel, such as Prime Video or Apple TV.
+- Follow a team or put a game on Cue right from the game.
+- Your teams come followed already, and the hub keeps the last scores for when the internet drops.
+
 ## 1.0.0
 
 ### New

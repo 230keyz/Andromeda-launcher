@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Sports Hub (SportsHubActivity): every game of your teams and leagues, from the top bar's Sports button. -->
+<resources>
+    <string name="hub_title">Sports</string>
+    <string name="hub_button">Sports Hub</string>
+    <string name="hub_live">Live now</string>
+    <string name="hub_today">Today</string>
+    <string name="hub_teams">My teams</string>
+    <string name="hub_leagues">Leagues</string>
+    <string name="hub_settings">Settings</string>
+    <string name="hub_loading">Getting the games…</string>
+    <string name="hub_updated">Updated %1$s</string>
+    <string name="hub_saved">Offline · saved %1$s</string>
+    <string name="hub_offline">Offline</string>
+    <string name="hub_offline_long">Can\'t reach ESPN right now. Check the internet and try again.</string>
+    <string name="hub_none_live">Nothing is on right now in your leagues.</string>
+    <string name="hub_next_up">Coming up next</string>
+    <string name="hub_coming_up">Coming up</string>
+    <string name="hub_finals">Final scores</string>
+    <string name="hub_none_today">No games today in your leagues.</string>
+    <string name="hub_pick_leagues">Choose leagues</string>
+    <string name="hub_no_teams">Follow your teams to see their games here, and their live scores on Cue.</string>
+    <string name="hub_pick_teams">Pick your teams</string>
+    <string name="hub_change_teams">Change your teams</string>
+    <string name="hub_team_none">No games in the next few weeks.</string>
+    <string name="hub_week">%1$s · next 7 days</string>
+    <string name="hub_league_none">No games in the next 7 days.</string>
+    <string name="hub_your_teams">Your teams</string>
+    <string name="hub_n_teams">%1$d teams</string>
+    <string name="hub_leagues_on">Leagues on Live now and Today</string>
+    <string name="hub_n_on">%1$d on</string>
+    <string name="hub_on">On</string>
+    <string name="hub_off">Off</string>
+    <string name="hub_app_all">Watch app for every game</string>
+    <string name="hub_app_league">Watch app for one league</string>
+    <string name="hub_app_for">Watch app for %1$s</string>
+    <string name="hub_app_none">None</string>
+    <string name="hub_app_same">Same as every game</string>
+    <string name="hub_chosen">Chosen</string>
+    <string name="hub_about">Scores and schedules come from ESPN. Andromeda asks for them only while this screen is open, and keeps the last ones on the TV for when the internet drops. Your teams also show their live scores on Cue.</string>
+    <string name="hub_following">Following</string>
+    <string name="hub_watch_on">Watch on %1$s</string>
+    <string name="hub_your_pick">Your pick</string>
+    <string name="hub_no_app">No app to watch this on yet. Pick one for %1$s below.</string>
+    <string name="hub_follow">Follow %1$s</string>
+    <string name="hub_on_cue">Show on Cue</string>
+    <string name="hub_app_gone">That app isn\'t on this TV any more.</string>
+    <string name="hub_live_badge">LIVE</string>
+    <string name="hub_day_today">Today</string>
+    <string name="hub_day_tomorrow">Tomorrow</string>
+</resources>

@@ -146,6 +146,17 @@
                 android:padding="9dp"
                 android:src="@drawable/ic_apps" />
 
+            <!-- Sports Hub: your teams' games, live scores and where to watch. -->
+            <ImageView
+                android:id="@+id/sportsButton"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="8dp"
+                android:contentDescription="@string/hub_button"
+                android:focusable="true"
+                android:padding="8dp"
+                android:src="@drawable/ic_sports" />
+
             <ImageView
                 android:id="@+id/systemSettings"
                 android:layout_width="36dp"

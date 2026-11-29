@@ -1,0 +1,111 @@
+package com.keyz.andromeda
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+class SportsHubTest {
+    private val ny = ZoneId.of("America/New_York")
+    private val london = ZoneId.of("Europe/London")
+    private val hour = 3_600_000L
+    private val day = 24 * hour
+
+    private fun at(y: Int, m: Int, d: Int, h: Int, zone: ZoneId = ny) = ZonedDateTime.of(y, m, d, h, 0, 0, 0, zone).toInstant().toEpochMilli()
+
+    private fun game(id: String, state: String, start: Long, away: String = "2", home: String = "6", completed: Boolean = state == "post",
+                     channels: List<String> = emptyList()) = SportsGame(
+        id, "football/nfl", start, state, completed, "8:12 - 3rd", "8:12 - 3rd Quarter",
+        SportsSide(away, "BUF", "Bills", "21", null), SportsSide(home, "DAL", "Cowboys", "17", null), channels = channels,
+    )
+
+    // ---------- days ----------
+
+    @Test fun newYorkDayIsOneEspnDay() = assertEquals(listOf("20261129"), hubDays(at(2026, 11, 29, 12), ny, 1))
+
+    @Test fun londonDayCrossesEspnMidnight() =
+        // London's 29 November runs from 19:00 on the 28th to 18:59 on the 29th in New York.
+        assertEquals(listOf("20261128", "20261129"), hubDays(at(2026, 11, 29, 12, london), london, 1))
+
+    @Test fun weekHasSevenDaysInNewYork() =
+        assertEquals((29..30).map { "202611$it" } + (1..5).map { "2026120$it" }, hubDays(at(2026, 11, 29, 12), ny, 7))
+
+    // ---------- today ----------
+
+    @Test fun todaySplitsLiveNextAndDone() {
+        val now = at(2026, 11, 29, 15)
+        val t = hubToday(listOf(
+            game("late", "pre", at(2026, 11, 29, 20)), game("soon", "pre", at(2026, 11, 29, 16)),
+            game("on", "in", at(2026, 11, 29, 13)), game("over", "post", at(2026, 11, 29, 10)),
+            game("tomorrow", "pre", at(2026, 11, 30, 13)), game("yesterday", "post", at(2026, 11, 28, 20)),
+        ), now, ny)
+        assertEquals(listOf("on"), t.live.map { it.id })
+        assertEquals(listOf("soon", "late"), t.next.map { it.id })
+        assertEquals(listOf("over"), t.done.map { it.id })
+    }
+
+    @Test fun gameFromLastNightStillOnIsLive() {
+        val now = at(2026, 11, 29, 0) + hour / 2
+        assertEquals(listOf("ot"), hubToday(listOf(game("ot", "in", at(2026, 11, 28, 22))), now, ny).live.map { it.id })
+    }
+
+    @Test fun byDayGroupsAndSorts() {
+        val from = LocalDate.of(2026, 11, 29)
+        val days = hubByDay(listOf(
+            game("b", "pre", at(2026, 11, 30, 20)), game("a", "pre", at(2026, 11, 30, 13)),
+            game("c", "pre", at(2026, 11, 29, 20)), game("old", "post", at(2026, 11, 28, 20)),
+        ), from, ny)
+        assertEquals(listOf(from, from.plusDays(1)), days.map { it.first })
+        assertEquals(listOf("a", "b"), days[1].second.map { it.id })
+    }
+
+    // ---------- my teams ----------
+
+    @Test fun teamShowsLastResultLiveAndNextThree() {
+        val now = at(2026, 11, 29, 15)
+        val games = listOf(
+            game("old", "post", now - 10 * day), game("last", "post", now - 3 * day), game("now", "in", now - hour),
+            game("n1", "pre", now + day), game("n2", "pre", now + 8 * day), game("n3", "pre", now + 15 * day),
+            game("n4", "pre", now + 22 * day), game("other", "pre", now + day, away = "19", home = "21"),
+        )
+        assertEquals(listOf("last", "now", "n1", "n2", "n3"), hubTeamGames(games, "2", now).map { it.id })
+    }
+
+    @Test fun postponedGameIsNoResult() {
+        val now = at(2026, 11, 29, 15)
+        assertTrue(hubTeamGames(listOf(game("pp", "post", now - day, completed = false)), "2", now).isEmpty())
+    }
+
+    // ---------- watch on ----------
+
+    @Test fun channelFindsItsApp() = assertEquals("com.amazon.amazonvideo.livingroom", hubChannelPackages("Prime Video").first())
+    @Test fun espnPlusIsEspn() = assertEquals(listOf("com.espn.score_center"), hubChannelPackages("ESPN+"))
+    @Test fun unknownChannelHasNoApp() = assertTrue(hubChannelPackages("WGN").isEmpty())
+
+    @Test fun pickedAppComesFirstThenChannels() {
+        val installed = setOf("com.iptv.app", "com.cbs.ott", "com.espn.score_center")
+        assertEquals(
+            listOf("com.iptv.app" to null, "com.cbs.ott" to "CBS", "com.espn.score_center" to "ESPN+"),
+            hubWatch(listOf("CBS", "Paramount+", "ESPN+", "Prime Video"), "com.iptv.app") { it in installed },
+        )
+    }
+
+    @Test fun pickedAppNotInstalledIsLeftOut() =
+        assertEquals(listOf("com.cbs.ott" to "CBS"), hubWatch(listOf("CBS"), "com.gone") { it == "com.cbs.ott" })
+
+    @Test fun pickedAppThatIsAlsoTheChannelShowsOnce() =
+        assertEquals(listOf("com.cbs.ott" to null), hubWatch(listOf("CBS"), "com.cbs.ott") { true })
+
+    // ---------- words ----------
+
+    @Test fun liveTitleHasTheScore() = assertEquals("Bills 21 – 17 Cowboys", hubTitle(game("1", "in", 0L)))
+    @Test fun upcomingTitleHasNoScore() = assertEquals("Bills at Cowboys", hubTitle(game("1", "pre", 0L)))
+    @Test fun postponedTitleHasNoScore() = assertEquals("Bills at Cowboys", hubTitle(game("1", "post", 0L, completed = false)))
+
+    @Test fun eventShowsByName() = assertEquals("UFC 320", hubTitle(SportsGame("9", "mma/ufc", 0L, "pre", false, "", "", null, null, "UFC 320")))
+
+    @Test fun refreshIsQuickWhileLive() = assertEquals(30_000L, hubRefreshMs(listOf(game("1", "pre", 0L), game("2", "in", 0L))))
+    @Test fun refreshIsSlowOtherwise() = assertEquals(300_000L, hubRefreshMs(listOf(game("1", "pre", 0L))))
+}

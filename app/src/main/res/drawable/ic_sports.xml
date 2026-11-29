@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sports Hub: a trophy. White, tinted like the other top-bar icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- the cup -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M7,3.5 H17 V9 C17,11.8 14.8,14 12,14 C9.2,14 7,11.8 7,9 Z" />
+    <!-- the handles -->
+    <path
+        android:pathData="M7,5.5 H4.6 V7.2 C4.6,9 6,10.4 7.8,10.4 M17,5.5 H19.4 V7.2 C19.4,9 18,10.4 16.2,10.4"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- the stem and the base -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M11,13.5 H13 V17 H11 Z M8,17.6 Q8,17 8.6,17 H15.4 Q16,17 16,17.6 V20.5 H8 Z" />
+</vector>
