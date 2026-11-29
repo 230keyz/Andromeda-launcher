@@ -103,12 +103,12 @@
             </intent-filter>
         </activity>
 
-        <!-- The Sports Hub, from the top bar. Translucent, so a little of the home screen shows behind it; no fixed
-             orientation, which Android 8.0 refuses for a translucent screen (a TV is landscape anyway). -->
+        <!-- The Sports Hub, from the top bar: a solid screen of its own, so the home screen's clock and apps
+             never show through it. -->
         <activity
             android:name=".SportsHubActivity"
             android:exported="false"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen" />
+            android:screenOrientation="landscape" />
 
         <activity
             android:name=".InputActivity"

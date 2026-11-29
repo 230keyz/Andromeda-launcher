@@ -8,7 +8,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
@@ -71,7 +70,8 @@ class SportsHubActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        window.setBackgroundDrawable(ColorDrawable(BACKGROUND))
+        // Solid deep space, lighter at the top: on some TVs a see-through screen showed the home clock and apps through it.
+        window.setBackgroundDrawable(GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(BACKGROUND_TOP, BACKGROUND)))
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
@@ -750,7 +750,8 @@ class SportsHubActivity : Activity() {
     companion object {
         /** Which tab opens first: 0 Live now, 1 Today, 2 My teams, 3 Leagues, 4 Settings. */
         const val EXTRA_TAB = "tab"
-        private const val BACKGROUND = 0xF20A0E1C.toInt() // deep space blue, a little of the home screen shows through
+        private const val BACKGROUND = 0xFF070A14.toInt() // deep space blue
+        private const val BACKGROUND_TOP = 0xFF141B38.toInt()
         private const val CARD = 0x17FFFFFF
         private const val CARD_LIT = 0x38FFFFFF
         private const val LIVE = 0xFFFF5A5F.toInt()
