@@ -73,4 +73,7 @@
     <string name="hub_look_for_or_group">Look for %1$s, or in the %2$s group</string>
     <string name="hub_look_in_group">Look in the %1$s group</string>
     <string name="hub_group_short">%1$s group</string>
+    <string name="hub_game_channels">Game channels</string>
+    <string name="hub_play_in">Play in %1$s</string>
+    <string name="hub_n_game_channels">%1$d game channels</string>
 </resources>

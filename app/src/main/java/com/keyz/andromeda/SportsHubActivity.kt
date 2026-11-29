@@ -582,8 +582,17 @@ class SportsHubActivity : Activity() {
         val lg = SportsHub.league(g.league)
         list.addView(text(hubTitle(g), 24f, bold = true).apply { setPadding(dp(8), dp(12), dp(8), 0) })
         list.addView(note(listOfNotNull(sub(g).toString(), g.channels.joinToString(", ").ifEmpty { null }).joinToString(" · ")))
+        // The game's own channels in an IPTV app that shares its channels with the TV ("NFL 07: 1pm Giants at Colts"):
+        // the best way to watch, so they come first, and the cursor starts on the first.
+        val gameChans = gameChannels(g)
+        if (gameChans.isNotEmpty()) {
+            list.addView(header(getString(R.string.hub_game_channels)))
+            gameChans.forEach { ch ->
+                list.addView(row(ch.name, getString(R.string.hub_play_in, appName(ch.pkg) ?: ch.pkg), icon = resolve(ch.pkg)) { start(ch.intent) })
+            }
+        }
         // Where it is in an IPTV playlist, said up top so it shows even when no IPTV app was found on the TV.
-        hubGroup(g.league)?.let { grp ->
+        if (gameChans.isEmpty()) hubGroup(g.league)?.let { grp ->
             val look = hubLookFor(g.channels, SportsHub.mine(this))
             list.addView(note(if (look != null) getString(R.string.hub_look_for_or_group, look, grp) else getString(R.string.hub_look_in_group, grp)))
         }
@@ -727,9 +736,8 @@ class SportsHubActivity : Activity() {
      * Watch on; holding OK always opens Watch on, with every way to watch it.
      */
     private fun gameRow(g: SportsGame) = card {
-        direct(g)?.let { (_, ch) -> start(ch.intent) } ?: push { watchPage(g) }
+        push { watchPage(g) }
     }.apply {
-        setOnLongClickListener { push { watchPage(g) }; true }
         val pics = if (g.name == null && (g.away?.logo != null || g.home?.logo != null)) listOf(g.away?.logo, g.home?.logo) else listOf(g.logo)
         pics.forEach { url ->
             addView(if (url != null) logoView(url) else View(context), LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(10) })
@@ -741,7 +749,8 @@ class SportsHubActivity : Activity() {
         }
         addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(4) })
         val mine = SportsHub.mine(this@SportsHubActivity)
-        val side = direct(g)?.let { (net, ch) -> "▶ $net · ${appName(ch.pkg) ?: ch.pkg}" }
+        val side = gameChannels(g).firstOrNull()?.let { "▶ " + getString(R.string.hub_n_game_channels, gameChannels(g).size) }
+            ?: direct(g)?.let { (net, ch) -> "▶ $net · ${appName(ch.pkg) ?: ch.pkg}" }
             ?: hubLookFor(g.channels, mine)?.let { have -> if (mine != null) "✓ $have" else g.channels.take(2).joinToString(" · ") }
             ?: hubGroup(g.league)?.let { getString(R.string.hub_group_short, it) }
             ?: if (g.channels.isNotEmpty()) getString(R.string.hub_not_mine) else ""
@@ -750,6 +759,13 @@ class SportsHubActivity : Activity() {
             ?.let { "$side · " + getString(R.string.hub_group_short, it) } ?: side
         if (withGroup.isNotEmpty()) addView(text(withGroup, 15f, alpha = 0.75f),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(16) })
+    }
+
+    /** The game's own channels on the TV's guide, by both team names; none for a game that is over. */
+    private fun gameChannels(g: SportsGame): List<TvGuide.Channel> {
+        val teams = listOfNotNull(g.away?.name, g.home?.name)
+        if (g.state == "post" || teams.size < 2) return emptyList()
+        return hubGameChannels(TvGuide.known(), teams) { it.name }
     }
 
     /** The channel one press opens: the first of the game's channels the guide has, the league's own app first. */

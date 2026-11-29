@@ -159,3 +159,20 @@ internal fun hubTitleNames(title: String, teams: List<String>): Boolean {
     val t = title.lowercase()
     return teams.size >= 2 && teams.all { name -> name.lowercase().split(' ').filter { it.length >= 4 }.any { it in t } }
 }
+
+/**
+ * An IPTV game channel shows the game when its name holds both teams as whole words: "NFL 07: 1pm Giants at Colts".
+ * A team counts by its whole name ("Trail Blazers") or by one word of four letters or more; "Nets" is not "Hornets".
+ */
+internal fun hubGameChannel(channel: String, teams: List<String>): Boolean {
+    if (teams.size < 2) return false
+    val words = " " + channel.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }.joinToString(" ") + " "
+    return teams.all { team ->
+        val parts = team.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+        parts.isNotEmpty() && (" ${parts.joinToString(" ")} " in words || parts.any { it.length >= 4 && " $it " in words })
+    }
+}
+
+/** The game channels among [channels] by [name], the full-quality ones first ("NFL 07" before "NFL SD 07"). */
+internal fun <T> hubGameChannels(channels: List<T>, teams: List<String>, name: (T) -> String): List<T> =
+    channels.filter { hubGameChannel(name(it), teams) }.sortedBy { if (Regex("\\bSD\\b").containsMatchIn(name(it))) 1 else 0 }
