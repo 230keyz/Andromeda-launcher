@@ -410,3 +410,17 @@ internal fun hubGroup(leagueKey: String): String? = when (leagueKey) {
 
 /** The tab Left or Right goes to: the next one along, stopping at either end. */
 internal fun hubNextTab(at: Int, right: Boolean, count: Int): Int = (at + if (right) 1 else -1).coerceIn(0, count - 1)
+
+/**
+ * A team's logo on ESPN's picture server, for a team with no game to take it from (the Yankees in winter): pro
+ * leagues by abbreviation ("mlb/500/nyy.png"), college and soccer by ESPN's number. Null for a league it can't guess.
+ */
+internal fun hubTeamLogo(sport: String, league: String, abbreviation: String, id: String): String? {
+    val base = "https://a.espncdn.com/i/teamlogos"
+    return when {
+        league in setOf("nfl", "nba", "wnba", "mlb", "nhl") && abbreviation.isNotEmpty() -> "$base/$league/500/${abbreviation.lowercase()}.png"
+        league.startsWith("mens-college") || league.startsWith("womens-college") || league == "college-football" -> "$base/ncaa/500/$id.png"
+        sport == "soccer" && id.isNotEmpty() -> "$base/soccer/500/$id.png"
+        else -> null
+    }
+}

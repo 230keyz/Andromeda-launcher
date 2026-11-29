@@ -351,6 +351,9 @@ class SportsHubActivity : Activity() {
         }
     }
 
+    /** The team ("sport/league/id") whose next OK on a game page unfollows it. */
+    private var unfollowArmed: String? = null
+
     /** Teams opened on My teams (by "sport/league/id"); the rest show one line each. */
     private val openTeams = HashSet<String>()
 
@@ -364,6 +367,7 @@ class SportsHubActivity : Activity() {
             val games = hubTeamGames(l.games, team.teamId, now, league = "${team.sport}/${team.league}")
             val open = key in openTeams
             val logo = games.firstNotNullOfOrNull { g -> listOfNotNull(g.away, g.home).firstOrNull { it.id == team.teamId }?.logo }
+                ?: hubTeamLogo(team.sport, team.league, team.abbreviation, team.teamId)
             val live = games.firstOrNull { it.state == "in" }
             val next = games.firstOrNull { it.state == "pre" }
             val about = when {
@@ -686,14 +690,25 @@ class SportsHubActivity : Activity() {
         val followed = CueSports.followed(this)
         if (g.name == null) listOfNotNull(g.away, g.home).forEach { s ->
             val on = followed.any { it.sport == sport && it.league == league && it.teamId == s.id }
-            list.addView(row(getString(R.string.hub_follow, s.name), if (on) getString(R.string.hub_following) else "", s.logo) {
-                if (on) CueSports.unfollow(this, sport, league, s.id)
-                else CueSports.follow(this, sport, league, CueSports.Team(s.id, s.name, s.abbreviation, s.logo))
+            // Unfollowing takes a second press, so a stray OK on this page never drops a team from My teams.
+            val armed = on && unfollowArmed == "${g.league}/${s.id}"
+            val v = row(getString(R.string.hub_follow, s.name), when {
+                armed -> getString(R.string.hub_unfollow_again)
+                on -> getString(R.string.hub_following)
+                else -> ""
+            }, s.logo ?: hubTeamLogo(sport, league, s.abbreviation, s.id)) {
+                val at = list.indexOfChild(currentFocus)
+                when {
+                    on && !armed -> unfollowArmed = "${g.league}/${s.id}"
+                    on -> { CueSports.unfollow(this, sport, league, s.id); unfollowArmed = null }
+                    else -> CueSports.follow(this, sport, league, CueSports.Team(s.id, s.name, s.abbreviation, s.logo))
+                }
                 CueSports.start(this)
                 today = null
                 page { watchPage(g) }
-                focusList()
-            })
+                if (at >= 0) list.post { list.getChildAt(at)?.requestFocus() }
+            }
+            list.addView(v)
         }
         if (g.state != "post") {
             val pinned = CueSports.pinned(this).any { it.eventId == g.id }
