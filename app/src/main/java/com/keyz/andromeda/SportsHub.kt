@@ -100,6 +100,28 @@ internal object SportsHub {
         }
     }
 
+    // ---------- my channels ----------
+
+    /** The channels the user's own app (their IPTV playlist) has, as [hubNetKey]s. Unset: not said, so any may be. */
+    const val PREF_MINE = "hub_my_channels"
+
+    /** The usual sports channels, so My channels has a list before any game has loaded. */
+    val COMMON_CHANNELS = listOf("ABC", "CBS", "NBC", "FOX", "ESPN", "ESPN2", "ESPNU", "ESPN Deportes", "FS1", "FS2", "TNT", "TBS",
+        "truTV", "USA Net", "NFL Network", "NBA TV", "MLB Network", "NHL Network", "CBS Sports Network", "Big Ten Network",
+        "SEC Network", "ACC Network", "Golf Channel", "Telemundo", "Universo", "Univision", "TUDN", "Peacock", "Prime Video",
+        "Paramount+", "ESPN+", "Netflix", "Apple TV", "Max")
+
+    fun mine(ctx: Context): Set<String>? = prefs(ctx).getStringSet(PREF_MINE, null)
+
+    fun setMine(ctx: Context, network: String, have: Boolean) {
+        // Saying one channel says the rest too: the first change starts from "have none".
+        val set = HashSet(mine(ctx).orEmpty())
+        if (have) set += hubNetKey(network) else set -= hubNetKey(network)
+        prefs(ctx).edit().putStringSet(PREF_MINE, set).apply()
+    }
+
+    fun clearMine(ctx: Context) = prefs(ctx).edit().remove(PREF_MINE).apply()
+
     // ---------- loading ----------
 
     /**
@@ -311,6 +333,17 @@ internal fun <T> hubGuideMatches(networks: List<String>, guide: List<T>, name: (
     networks.flatMap { net ->
         guide.filter { hubChannelMatches(net, name(it)) }.sortedBy { if (pkg(it) == picked) 0 else 1 }.distinctBy(pkg).map { net to it }
     }
+
+/** A network as one key, the same however it is dressed: "USA Net", "usa net" and "USA NET HD" are "usa net". */
+internal fun hubNetKey(name: String): String = name.lowercase().replace("+", " plus ").split(Regex("[^a-z0-9]+"))
+    .filter { it.isNotEmpty() && it !in setOf("hd", "fhd", "uhd", "4k", "sd", "hevc") }.joinToString(" ")
+
+/**
+ * The channel to look for in the user's own app: the first of the game's [channels] they have. With [mine] unset
+ * (never said), the first channel. Null when they said which channels they have and the game is on none of them.
+ */
+internal fun hubLookFor(channels: List<String>, mine: Set<String>?): String? =
+    if (mine == null) channels.firstOrNull() else channels.firstOrNull { hubNetKey(it) in mine }
 
 /** How soon the hub asks again while it is open: soon while a game is on, otherwise every five minutes. */
 internal fun hubRefreshMs(games: List<SportsGame>): Long = if (games.any { it.state == "in" }) 30_000L else 5 * 60_000L

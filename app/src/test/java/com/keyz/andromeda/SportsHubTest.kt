@@ -130,4 +130,11 @@ class SportsHubTest {
 
     @Test fun guideTitleNamesBothTeams() = assertTrue(hubTitleNames("NFL: Buffalo Bills vs Dallas Cowboys", listOf("Bills", "Cowboys")))
     @Test fun guideTitleNeedsBoth() = assertFalse(hubTitleNames("NFL Live: Bills preview", listOf("Bills", "Cowboys")))
+
+    // ---------- my channels ----------
+
+    @Test fun netKeyIgnoresDressing() = assertEquals("usa net", hubNetKey("USA NET HD"))
+    @Test fun lookForFirstWhenNotSaid() = assertEquals("USA Net", hubLookFor(listOf("USA Net", "Universo"), null))
+    @Test fun lookForOneTheyHave() = assertEquals("Universo", hubLookFor(listOf("USA Net", "Universo"), setOf("universo")))
+    @Test fun lookForNoneTheyHave() = assertEquals(null, hubLookFor(listOf("USA Net"), setOf("espn")))
 }
