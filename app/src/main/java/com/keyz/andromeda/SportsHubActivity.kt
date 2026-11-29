@@ -157,6 +157,7 @@ class SportsHubActivity : Activity() {
     override fun onDestroy() {
         super.onDestroy()
         logoIo.shutdownNow()
+        transfer?.stop()
     }
 
     /** Back closes the page on show, then the hub. */
@@ -226,6 +227,9 @@ class SportsHubActivity : Activity() {
 
     /** Draws [draw] as the page on show. */
     private fun page(draw: () -> Unit) {
+        // The phone's form lives only while its QR page is on show.
+        transfer?.stop()
+        transfer = null
         current = draw
         quiet = false
         keep = null
@@ -475,7 +479,7 @@ class SportsHubActivity : Activity() {
         list.addView(row(getString(R.string.hub_mine), SportsHub.mine(this)?.size?.let { getString(R.string.hub_n_mine, it) } ?: getString(R.string.hub_mine_unset)) {
             push { minePage() }
         })
-        list.addView(row(getString(R.string.hub_playlist), if (Xtream.ready(this)) getString(R.string.hub_playlist_set) else getString(R.string.hub_playlist_unset)) {
+        list.addView(row(getString(R.string.hub_playlist), Xtream.providers(this).size.takeIf { it > 0 }?.let { getString(R.string.hub_n_providers, it) } ?: getString(R.string.hub_playlist_unset)) {
             push { playlistPage() }
         })
         list.addView(row(getString(R.string.hub_found), "›") { push { foundPage() } })
@@ -513,59 +517,85 @@ class SportsHubActivity : Activity() {
         target?.let { v -> list.post { v.requestFocus() } }
     }
 
-    /** Your playlist: the Xtream details, typed once on the TV, and a check that reads the channels. */
+    /** Your playlists: the providers added (OK twice removes one), adding one from the phone or by its link, and a check. */
     private fun playlistPage(focus: Int = -1) {
         clear()
         list.addView(header(getString(R.string.hub_playlist)))
         list.addView(note(getString(R.string.hub_playlist_about)))
-        val rows = listOf(
-            Triple("server", getString(R.string.hub_xt_server), Xtream.server(this)),
-            Triple("user", getString(R.string.hub_xt_user), Xtream.user(this)),
-            Triple("pass", getString(R.string.hub_xt_pass), if (Xtream.hasPassword(this)) "••••••" else ""),
-        )
         var target: View? = null
-        rows.forEachIndexed { i, (key, label, value) ->
-            val v = row(label, value.ifEmpty { getString(R.string.hub_xt_type) }) {
-                ask(label, if (key == "pass") "" else value, secret = key == "pass") { typed ->
-                    Xtream.set(this, key, typed)
-                    playlistPage(i)
-                }
+        Xtream.providers(this).forEachIndexed { i, p ->
+            val armed = removeArmed == i
+            val v = row(p.label, if (armed) getString(R.string.hub_xt_remove_again) else p.user) {
+                if (armed) { Xtream.remove(this, i); removeArmed = null } else removeArmed = i
+                playlistPage(i)
             }
             if (i == focus) target = v
             list.addView(v)
         }
-        if (Xtream.ready(this)) {
-            list.addView(row(getString(R.string.hub_xt_check), "›") {
-                toast(getString(R.string.hub_loading))
-                Xtream.load(this, force = true) { got ->
-                    if (isDestroyed) return@load
-                    toast(if (got == null) getString(R.string.hub_xt_failed) else getString(R.string.hub_xt_found, got.size))
-                }
-            })
-            list.addView(row(getString(R.string.hub_xt_remove), "") {
-                Xtream.clear(this)
-                playlistPage()
-                focusList()
-            })
-        }
+        list.addView(row(getString(R.string.hub_xt_phone), "›") { push { phonePage() } })
         target?.let { v -> list.post { v.requestFocus() } }
     }
 
-    /** A box to type into with the TV's keyboard; [done] gets the text when they press OK. */
-    private fun ask(title: String, value: String, secret: Boolean, done: (String) -> Unit) {
-        val field = android.widget.EditText(this).apply {
-            setText(value)
-            setSingleLine()
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                (if (secret) android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD else android.text.InputType.TYPE_TEXT_VARIATION_URI)
+    /** The provider list's row that the next OK removes. */
+    private var removeArmed: Int? = null
+
+    private fun added(p: Xtream.Provider) {
+        Xtream.add(this, p)
+        toast(getString(R.string.hub_xt_added, p.label))
+        checkPlaylists()
+    }
+
+    private fun checkPlaylists() {
+        Xtream.load(this, force = true) { got ->
+            if (isDestroyed) return@load
+            toast(if (got == null) getString(R.string.hub_xt_failed) else getString(R.string.hub_xt_found, got.size))
         }
-        android.app.AlertDialog.Builder(this)
-            .setTitle(title)
-            .setView(FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(field) })
-            .setPositiveButton(android.R.string.ok) { _, _ -> done(field.text.toString()) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-        field.requestFocus()
+    }
+
+    private var transfer: XtreamTransfer? = null
+
+    /** A QR code for the phone: its page takes a provider's link, and each one sent is added here. */
+    private fun phonePage() {
+        clear()
+        list.addView(header(getString(R.string.hub_xt_phone)))
+        val ip = lanAddress()?.let { java.net.InetAddress.getByName(it) }?.takeIf { it.isSiteLocalAddress }
+            ?: return list.addView(note(getString(R.string.hub_xt_no_wifi)))
+        val t = try {
+            XtreamTransfer(ip) { found -> ui.post { if (!isDestroyed) { added(found) } } }
+        } catch (e: Exception) {
+            return list.addView(note(getString(R.string.hub_xt_no_wifi)))
+        }
+        transfer = t
+        list.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            addView(ImageView(context).apply { setImageBitmap(qr(t.url, dp(200))) }, LinearLayout.LayoutParams(dp(200), dp(200)))
+            addView(text(getString(R.string.hub_xt_scan), 17f).apply { maxLines = 8; setPadding(dp(24), 0, 0, 0) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        })
+        list.addView(row(getString(R.string.hub_xt_done), "") { back() })
+    }
+
+    private fun lanAddress(): String? {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java)
+        return cm.getLinkProperties(cm.activeNetwork)?.linkAddresses?.map { it.address }
+            ?.firstOrNull { it is java.net.Inet4Address && !it.isLoopbackAddress }?.hostAddress
+    }
+
+    /** A plain black-on-white QR code with a four-module margin, in whole pixels per module. */
+    private fun qr(text: String, maxPx: Int): android.graphics.Bitmap {
+        val m = Qr.encode(text)
+        val n = m.size + 8
+        val px = maxOf(1, maxPx / n)
+        val bmp = android.graphics.Bitmap.createBitmap(n * px, n * px, android.graphics.Bitmap.Config.RGB_565)
+        bmp.eraseColor(Color.WHITE)
+        val c = android.graphics.Canvas(bmp)
+        val paint = android.graphics.Paint().apply { color = Color.BLACK }
+        for (r in m.indices) for (col in m[r].indices) if (m[r][col]) {
+            c.drawRect(((col + 4) * px).toFloat(), ((r + 4) * px).toFloat(), ((col + 5) * px).toFloat(), ((r + 5) * px).toFloat(), paint)
+        }
+        return bmp
     }
 
     /** The channels this TV's guide shares, by app: what one-press Watch can open. */

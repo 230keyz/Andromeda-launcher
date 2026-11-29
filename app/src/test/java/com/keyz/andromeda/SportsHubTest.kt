@@ -189,4 +189,9 @@ class SportsHubTest {
     @Test fun serverGetsAScheme() = assertEquals("http://myhost.tv:8080", hubXtreamServer(" myhost.tv:8080/ "))
     @Test fun serverDropsThePath() = assertEquals("https://myhost.tv", hubXtreamServer("https://myhost.tv/get.php?username=a&password=b"))
     @Test fun emptyServerStaysEmpty() = assertEquals("", hubXtreamServer("  "))
+
+    @Test fun providerLinkGivesAllThree() = assertEquals(Triple("http://myhost.tv:8080", "keyz", "p@ss"),
+        hubXtreamLink("http://myhost.tv:8080/get.php?username=keyz&password=p%40ss&type=m3u_plus&output=ts"))
+    @Test fun linkWithoutPasswordIsNone() = assertEquals(null, hubXtreamLink("http://myhost.tv:8080/get.php?username=keyz"))
+    @Test fun notALinkIsNone() = assertEquals(null, hubXtreamLink("hello there"))
 }

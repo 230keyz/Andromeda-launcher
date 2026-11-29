@@ -6,13 +6,15 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
 /**
- * The user's own IPTV playlist, read over the Xtream API they type in once on the TV (server, username, password).
+ * The user's own IPTV playlists, read over the Xtream API of each provider they add once (from their phone, or typed:
+ * the provider's link holds the server, username and password).
  * The Sports Hub searches its live channel names for a game's teams ("NFL 07: 1pm Giants at Colts"): IPTV apps keep
  * most of their channels to themselves, so the TV's guide alone rarely has them. The details stay in their own
  * preferences file on the TV, never in settings exports; the channel list is kept in the cache for six hours.
@@ -30,24 +32,39 @@ internal object Xtream {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun server(ctx: Context): String = prefs(ctx).getString("server", "").orEmpty()
-    fun user(ctx: Context): String = prefs(ctx).getString("user", "").orEmpty()
-    fun hasPassword(ctx: Context) = prefs(ctx).getString("pass", "").orEmpty().isNotEmpty()
-    fun ready(ctx: Context) = server(ctx).isNotEmpty() && user(ctx).isNotEmpty() && hasPassword(ctx)
-
-    /** Saves one detail ("server", "user" or "pass") and drops the channels read with the old ones. */
-    fun set(ctx: Context, key: String, value: String) {
-        val v = if (key == "server") hubXtreamServer(value) else value.trim()
-        prefs(ctx).edit().putString(key, v).apply()
-        forget(ctx)
+    /** One provider's Xtream details: what the IPTV apps on the TV use too. */
+    class Provider(val server: String, val user: String, val pass: String, val name: String = "") {
+        /** What the hub calls it: the name they gave it, else the server's address. */
+        val label get() = name.ifEmpty { server.substringAfter("://") }
     }
 
-    fun clear(ctx: Context) {
-        prefs(ctx).edit().clear().apply()
-        forget(ctx)
+    /** Every provider added, oldest first. */
+    fun providers(ctx: Context): List<Provider> {
+        val p = prefs(ctx)
+        return try {
+            val a = JSONArray(p.getString("providers", "[]"))
+            (0 until a.length()).mapNotNull { i ->
+                a.optJSONObject(i)?.let { Provider(it.optString("server"), it.optString("user"), it.optString("pass"), it.optString("name")) }
+            }.filter { it.server.isNotEmpty() && it.user.isNotEmpty() && it.pass.isNotEmpty() }
+        } catch (e: Exception) {
+            emptyList()
+        }
     }
 
-    private fun forget(ctx: Context) {
+    fun ready(ctx: Context) = providers(ctx).isNotEmpty()
+
+    /** Adds [p], or replaces the one with the same server and username (a new password). */
+    fun add(ctx: Context, p: Provider) {
+        val fixed = Provider(hubXtreamServer(p.server), p.user.trim(), p.pass, p.name.trim())
+        save(ctx, providers(ctx).filterNot { it.server == fixed.server && it.user == fixed.user } + fixed)
+    }
+
+    fun remove(ctx: Context, at: Int) = save(ctx, providers(ctx).filterIndexed { i, _ -> i != at })
+
+    private fun save(ctx: Context, list: List<Provider>) {
+        val a = JSONArray()
+        list.forEach { a.put(JSONObject().put("server", it.server).put("user", it.user).put("pass", it.pass).put("name", it.name)) }
+        prefs(ctx).edit().putString("providers", a.toString()).apply()
         kept = null
         keptAt = 0L
         file(ctx).delete()
@@ -87,10 +104,23 @@ internal object Xtream {
         if (!force && f.exists() && System.currentTimeMillis() - f.lastModified() < KEPT) {
             return f.readLines().mapNotNull { line -> line.split('\t').takeIf { it.size == 3 }?.let { Stream(it[0], it[1], it[2]) } }
         }
-        val server = server(ctx)
-        val user = user(ctx)
-        val pass = prefs(ctx).getString("pass", "").orEmpty()
-        val api = "$server/player_api.php?username=${enc(user)}&password=${enc(pass)}"
+        val out = ArrayList<Stream>()
+        var read = 0
+        for (p in providers(ctx)) {
+            try {
+                out += streams(p)
+                read++
+            } catch (e: Exception) {
+                android.util.Log.w("Andromeda", "playlist ${p.label} failed ($e)")
+            }
+        }
+        if (read == 0) throw java.io.IOException("no playlist could be read")
+        f.writeText(out.joinToString("\n") { "${it.name}\t${it.group}\t${it.url}" })
+        return out
+    }
+
+    private fun streams(p: Provider): List<Stream> {
+        val api = "${p.server}/player_api.php?username=${enc(p.user)}&password=${enc(p.pass)}"
         val groups = HashMap<String, String>()
         JSONArray(get("$api&action=get_live_categories")).let { a ->
             for (i in 0 until a.length()) a.optJSONObject(i)?.let { groups[it.optString("category_id")] = it.optString("category_name") }
@@ -102,10 +132,10 @@ internal object Xtream {
                 val name = o.optString("name").replace('\t', ' ').replace('\n', ' ').trim()
                 val id = o.optString("stream_id")
                 if (name.isEmpty() || id.isEmpty()) continue
-                out += Stream(name, groups[o.optString("category_id")].orEmpty().replace('\t', ' '), "$server/live/${enc(user)}/${enc(pass)}/$id.ts")
+                out += Stream(name, groups[o.optString("category_id")].orEmpty().replace('\t', ' ').replace('\n', ' '),
+                    "${p.server}/live/${enc(p.user)}/${enc(p.pass)}/$id.ts")
             }
         }
-        f.writeText(out.joinToString("\n") { "${it.name}\t${it.group}\t${it.url}" })
         return out
     }
 
@@ -140,4 +170,23 @@ internal fun hubXtreamServer(typed: String): String {
     val scheme = s.substringBefore("://")
     val rest = s.substringAfter("://").substringBefore('/').substringBefore('?')
     return "$scheme://$rest"
+}
+
+/**
+ * A provider's link, as their welcome message gives it ("http://host:8080/get.php?username=U&password=P&type=m3u"),
+ * as (server, username, password); null when it does not hold all three.
+ */
+internal fun hubXtreamLink(link: String): Triple<String, String, String>? {
+    val t = link.trim()
+    if (t.isEmpty() || t.any { it.isWhitespace() }) return null
+    val query = t.substringAfter('?', "")
+    val q = query.split('&').mapNotNull { kv ->
+        val k = kv.substringBefore('=', "")
+        if (k.isEmpty()) null else k.lowercase() to java.net.URLDecoder.decode(kv.substringAfter('='), "UTF-8")
+    }.toMap()
+    val user = q["username"].orEmpty()
+    val pass = q["password"].orEmpty()
+    val server = hubXtreamServer(t)
+    if (user.isEmpty() || pass.isEmpty() || server.substringAfter("://").isEmpty()) return null
+    return Triple(server, user, pass)
 }
