@@ -1,5 +1,6 @@
 package com.keyz.andromeda
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.ResolveInfo
@@ -156,8 +157,10 @@ class SportsHubActivity : Activity() {
         focusList()
     }
 
+    // The Back key only where Android still sends it as a key (before 16, or with predictive back off); otherwise
+    // Back reaches the callback registered in onCreate, and this key never comes.
+    @SuppressLint("GestureBackNavigation")
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
-        // Before Android 16 the remote's Back is a key; from 16 on it reaches the callback set in onCreate instead.
         if (e.keyCode == KeyEvent.KEYCODE_BACK) {
             if (e.action == KeyEvent.ACTION_UP && !e.isCanceled) back()
             return true
