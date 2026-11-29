@@ -358,6 +358,8 @@
     <string name="wallhaven_topic">Wallhaven topic</string>
     <string name="wallhaven_any_topic">Any topic</string>
     <string name="wallhaven_loading">Getting a picture from Wallhaven…</string>
+    <string name="reddit_subreddit">Subreddit</string>
+    <string name="reddit_loading">Getting a picture from Reddit…</string>
     <!-- Remote keys: change what a button on the remote does -->
     <string name="section_clock_weather">Clock &amp; weather</string>
     <string name="section_remote_home">Home &amp; remote</string>

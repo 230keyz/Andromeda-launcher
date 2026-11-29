@@ -624,6 +624,8 @@ class MainActivity : Activity() {
         Bing.refresh(applicationContext, prefs)
         Wallhaven.onChanged = wallhavenChanged
         Wallhaven.refresh(applicationContext, prefs, photoEvery())
+        Reddit.onChanged = redditChanged
+        Reddit.refresh(applicationContext, prefs, photoEvery())
         ui.post { updateBadge() } // after layout, so the icon has its size
         if (allAppsRequested) {
             if (intent.action == Intent.ACTION_ALL_APPS) intent.action = null
@@ -701,6 +703,7 @@ class MainActivity : Activity() {
             videoWallpaper.clear()
             if (Bing.onChanged === bingChanged) Bing.onChanged = null
             if (Wallhaven.onChanged === wallhavenChanged) Wallhaven.onChanged = null
+            if (Reddit.onChanged === redditChanged) Reddit.onChanged = null
             unregisterReceiver(packageReceiver)
             applicationContext.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(net)
             getSystemService(TvInputManager::class.java)?.unregisterCallback(inputCallback)
@@ -1318,6 +1321,7 @@ class MainActivity : Activity() {
         listOf(plainWallpaper(forDark).let { wallpaperName(it) to it }) +
             (wallpaperName(Bing.CHOICE) to Bing.CHOICE) +
             (wallpaperName(Wallhaven.CHOICE) to Wallhaven.CHOICE) +
+            (wallpaperName(Reddit.CHOICE) to Reddit.CHOICE) +
             (wallpaperName(ShowsWall.CHOICE) to ShowsWall.CHOICE) +
             (wallpaperDir()?.listFiles { f -> f.extension.lowercase() in setOf("jpg", "jpeg", "png", "webp") }
                 ?.sortedBy { it.name }?.map { it.nameWithoutExtension to "file:${it.name}" } ?: emptyList()) +
@@ -1483,6 +1487,7 @@ class MainActivity : Activity() {
     private fun wallpaperName(choice: String) = when {
         choice == Bing.CHOICE -> getString(R.string.bing_daily)
         choice == Wallhaven.CHOICE -> getString(R.string.wallhaven_named, wallhavenTopicName(Wallhaven.topic(prefs)))
+        choice == Reddit.CHOICE -> "r/" + Reddit.subreddit(prefs)
         choice == ShowsWall.CHOICE -> getString(R.string.shows_wallpaper)
         choice.startsWith("video:") -> videoScenes(this).firstOrNull { "video:${it.file}" == choice }?.name
             ?: choice.removePrefix("video:").substringBeforeLast('.')
@@ -1517,6 +1522,7 @@ class MainActivity : Activity() {
         val view = findViewById<ImageView>(R.id.wallpaper)
         if (resumed && choice == Bing.CHOICE) Bing.refresh(applicationContext, prefs)
         if (resumed && choice == Wallhaven.CHOICE) Wallhaven.refresh(applicationContext, prefs, photoEvery())
+        if (resumed && choice == Reddit.CHOICE) Reddit.refresh(applicationContext, prefs, photoEvery())
         val video = choice.startsWith("video:")
         val slideshow = choice.startsWith("folder:")
         val load = ++wallpaperLoad
@@ -1732,6 +1738,7 @@ class MainActivity : Activity() {
         return when {
             choice == Bing.CHOICE -> fitWallpaper(allowUhd) { Bing.file(this).inputStream() }
             choice == Wallhaven.CHOICE -> if (Wallhaven.file(this).exists()) fitWallpaper(allowUhd) { Wallhaven.file(this).inputStream() } else null
+            choice == Reddit.CHOICE -> if (Reddit.file(this).exists()) fitWallpaper(allowUhd) { Reddit.file(this).inputStream() } else null
             choice == ShowsWall.CHOICE -> {
                 ShowsWall.migrate(this)
                 fitWallpaper(allowUhd) { ShowsWall.file(this).inputStream() }
@@ -1837,9 +1844,10 @@ class MainActivity : Activity() {
     }
 
     private fun pickAutomaticWallpaper(forDark: Boolean, focusOn: String? = null) {
-        val tiles = listOf(Bing.CHOICE, Wallhaven.CHOICE, ShowsWall.CHOICE).map { choice ->
+        val tiles = listOf(Bing.CHOICE, Wallhaven.CHOICE, Reddit.CHOICE, ShowsWall.CHOICE).map { choice ->
             Tile(wallpaperName(choice), choice) {
                 if (choice == Wallhaven.CHOICE) pickWallhavenTopic(forDark)
+                else if (choice == Reddit.CHOICE) pickSubreddit(forDark)
                 else {
                     setWallpaper(forDark, choice)
                     previewWallpaper(choice) { pickAutomaticWallpaper(forDark, choice) }
@@ -1848,6 +1856,23 @@ class MainActivity : Activity() {
         }
         wallGrid(getString(R.string.wall_automatic), listOf(null to tiles), forDark, currentWallpaper(forDark), focusOn,
             columns = 2, tileHeight = 94) { pickWallpaper(forDark, getString(R.string.wall_automatic)) }
+    }
+
+    /** Reddit: pick a subreddit, then the wallpaper switches to it and a picture from it is fetched now. */
+    private fun pickSubreddit(forDark: Boolean) {
+        val chosen = currentWallpaper(forDark) == Reddit.CHOICE
+        val now = Reddit.subreddit(prefs)
+        showPage(getString(R.string.reddit_subreddit), Reddit.SUBREDDITS.map { sub ->
+            page("r/$sub", if (chosen && sub == now) CHOSEN else "") {
+                Reddit.setSubreddit(prefs, sub)
+                Reddit.file(this).delete()
+                setWallpaper(forDark, Reddit.CHOICE)
+                toast(getString(R.string.reddit_loading))
+                previewWallpaper(Reddit.CHOICE) { pickAutomaticWallpaper(forDark, Reddit.CHOICE) }
+            }
+        }, focus = Reddit.SUBREDDITS.indexOf(now).coerceAtLeast(0), crumb = getString(R.string.wall_automatic)) {
+            pickAutomaticWallpaper(forDark, Reddit.CHOICE)
+        }
     }
 
     private fun wallhavenTopicName(topic: String) =
@@ -2473,6 +2498,8 @@ class MainActivity : Activity() {
         if (choice == Bing.CHOICE) Bing.refresh(applicationContext, prefs, force = true)
         Wallhaven.dropIfUnused(applicationContext, prefs)
         if (choice == Wallhaven.CHOICE) Wallhaven.refresh(applicationContext, prefs, photoEvery(), force = true)
+        Reddit.dropIfUnused(applicationContext, prefs)
+        if (choice == Reddit.CHOICE) Reddit.refresh(applicationContext, prefs, photoEvery(), force = true)
         dropShowsIfUnused()
         if (choice == ShowsWall.CHOICE) {
             prefs.edit().remove("wp_show_key").putLong("wp_show_at", 0).apply()
@@ -2488,6 +2515,8 @@ class MainActivity : Activity() {
     private val bingChanged: () -> Unit = { if (currentWallpaper() == Bing.CHOICE) loadWallpaper() }
 
     private val wallhavenChanged: () -> Unit = { if (currentWallpaper() == Wallhaven.CHOICE) loadWallpaper() }
+
+    private val redditChanged: () -> Unit = { if (currentWallpaper() == Reddit.CHOICE) loadWallpaper() }
 
     // ---------- shows wallpaper (see ShowsWall) ----------
 
@@ -2854,6 +2883,11 @@ class MainActivity : Activity() {
             }
             if (currentWallpaper() == Wallhaven.CHOICE) {
                 Wallhaven.refresh(applicationContext, prefs, photoEvery())
+                ui.postDelayed(this, 60_000L)
+                return
+            }
+            if (currentWallpaper() == Reddit.CHOICE) {
+                Reddit.refresh(applicationContext, prefs, photoEvery())
                 ui.postDelayed(this, 60_000L)
                 return
             }
@@ -4576,6 +4610,7 @@ class MainActivity : Activity() {
                 when {
                     choice == Bing.CHOICE -> BitmapFactory.decodeFile(Bing.file(this@MainActivity).path, small)
                     choice == Wallhaven.CHOICE -> BitmapFactory.decodeFile(Wallhaven.file(this@MainActivity).path, small)
+                    choice == Reddit.CHOICE -> BitmapFactory.decodeFile(Reddit.file(this@MainActivity).path, small)
                     choice == ShowsWall.CHOICE -> BitmapFactory.decodeFile(ShowsWall.file(this@MainActivity).path, small)
                     choice.startsWith("file:") -> BitmapFactory.decodeFile(File(wallpaperDir(), choice.removePrefix("file:")).path, small)
                     choice.startsWith("pack:") -> BitmapFactory.decodeFile(File(packDir(), choice.removePrefix("pack:")).path, small)
