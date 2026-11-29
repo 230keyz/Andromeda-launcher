@@ -122,6 +122,8 @@ class SportsHubActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
         // The TV guide's channels, for one-press Watch; usually here long before the games.
         TvGuide.channels(this) {}
+        // The user's own playlist, when they set one: once it is read, the page draws again with its channels.
+        Xtream.load(this) { got -> if (!got.isNullOrEmpty() && !isDestroyed && stack.isEmpty() && tab <= 2) { today = null; current() } }
         tab = intent.getIntExtra(EXTRA_TAB, 0).coerceIn(0, tabs.size - 1)
         showTab()
         tabs[tab].requestFocus()
@@ -394,13 +396,14 @@ class SportsHubActivity : Activity() {
                     list.addView(gameRow(g).apply { setPadding(paddingLeft + dp(32), paddingTop, paddingRight, paddingBottom) })
                     // The game's own channels in every app that shares them, as a row of wide tiles under it: OK plays one.
                     val chans = watchChannels(g)
-                    if (g.state != "post" && chans.isEmpty() && hubDay(g, ZoneId.systemDefault()) == LocalDate.now()) {
+                    val mine = playlistChannels(g)
+                    if (g.state != "post" && chans.isEmpty() && mine.isEmpty() && hubDay(g, ZoneId.systemDefault()) == LocalDate.now()) {
                         list.addView(note(getString(R.string.hub_no_tiles)).apply { setPadding(paddingLeft + dp(40), paddingTop, paddingRight, paddingBottom) })
                     }
-                    if (chans.isNotEmpty()) {
+                    if (chans.isNotEmpty() || mine.isNotEmpty()) {
                         val shelf = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(40), dp(4), dp(8), dp(10)) }
-                        chans.forEach { ch ->
-                            val c = tile(ch)
+                        // The playlist's own game channels first (they are the game), then what apps share.
+                        (mine.map { st -> tile(st, g) } + chans.map { ch -> tile(ch) }).forEach { c ->
                             // Opening a team puts the cursor on its first channel, ready to play.
                             if (key == focusKey && firstChannel == null) firstChannel = c
                             shelf.addView(c)
@@ -472,6 +475,9 @@ class SportsHubActivity : Activity() {
         list.addView(row(getString(R.string.hub_mine), SportsHub.mine(this)?.size?.let { getString(R.string.hub_n_mine, it) } ?: getString(R.string.hub_mine_unset)) {
             push { minePage() }
         })
+        list.addView(row(getString(R.string.hub_playlist), if (Xtream.ready(this)) getString(R.string.hub_playlist_set) else getString(R.string.hub_playlist_unset)) {
+            push { playlistPage() }
+        })
         list.addView(row(getString(R.string.hub_found), "›") { push { foundPage() } })
         list.addView(note(getString(R.string.hub_about)))
     }
@@ -505,6 +511,61 @@ class SportsHubActivity : Activity() {
             focusList()
         })
         target?.let { v -> list.post { v.requestFocus() } }
+    }
+
+    /** Your playlist: the Xtream details, typed once on the TV, and a check that reads the channels. */
+    private fun playlistPage(focus: Int = -1) {
+        clear()
+        list.addView(header(getString(R.string.hub_playlist)))
+        list.addView(note(getString(R.string.hub_playlist_about)))
+        val rows = listOf(
+            Triple("server", getString(R.string.hub_xt_server), Xtream.server(this)),
+            Triple("user", getString(R.string.hub_xt_user), Xtream.user(this)),
+            Triple("pass", getString(R.string.hub_xt_pass), if (Xtream.hasPassword(this)) "••••••" else ""),
+        )
+        var target: View? = null
+        rows.forEachIndexed { i, (key, label, value) ->
+            val v = row(label, value.ifEmpty { getString(R.string.hub_xt_type) }) {
+                ask(label, if (key == "pass") "" else value, secret = key == "pass") { typed ->
+                    Xtream.set(this, key, typed)
+                    playlistPage(i)
+                }
+            }
+            if (i == focus) target = v
+            list.addView(v)
+        }
+        if (Xtream.ready(this)) {
+            list.addView(row(getString(R.string.hub_xt_check), "›") {
+                toast(getString(R.string.hub_loading))
+                Xtream.load(this, force = true) { got ->
+                    if (isDestroyed) return@load
+                    toast(if (got == null) getString(R.string.hub_xt_failed) else getString(R.string.hub_xt_found, got.size))
+                }
+            })
+            list.addView(row(getString(R.string.hub_xt_remove), "") {
+                Xtream.clear(this)
+                playlistPage()
+                focusList()
+            })
+        }
+        target?.let { v -> list.post { v.requestFocus() } }
+    }
+
+    /** A box to type into with the TV's keyboard; [done] gets the text when they press OK. */
+    private fun ask(title: String, value: String, secret: Boolean, done: (String) -> Unit) {
+        val field = android.widget.EditText(this).apply {
+            setText(value)
+            setSingleLine()
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                (if (secret) android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD else android.text.InputType.TYPE_TEXT_VARIATION_URI)
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(field) })
+            .setPositiveButton(android.R.string.ok) { _, _ -> done(field.text.toString()) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        field.requestFocus()
     }
 
     /** The channels this TV's guide shares, by app: what one-press Watch can open. */
@@ -642,14 +703,18 @@ class SportsHubActivity : Activity() {
         // The game's own channels in an IPTV app that shares its channels with the TV ("NFL 07: 1pm Giants at Colts"):
         // the best way to watch, so they come first, and the cursor starts on the first.
         val gameChans = gameChannels(g)
-        if (gameChans.isNotEmpty()) {
+        val mineChans = playlistChannels(g)
+        if (gameChans.isNotEmpty() || mineChans.isNotEmpty()) {
             list.addView(header(getString(R.string.hub_game_channels)))
+            mineChans.forEach { st ->
+                list.addView(row(st.name, getString(R.string.hub_play_playlist, st.group.ifEmpty { getString(R.string.hub_playlist_short) }), null) { playStream(st, g) })
+            }
             gameChans.forEach { ch ->
                 list.addView(row(ch.name, getString(R.string.hub_play_in, appName(ch.pkg) ?: ch.pkg), icon = resolve(ch.pkg)) { start(ch.intent) })
             }
         }
         // Where it is in an IPTV playlist, said up top so it shows even when no IPTV app was found on the TV.
-        if (gameChans.isEmpty()) hubGroup(g.league)?.let { grp ->
+        if (gameChans.isEmpty() && mineChans.isEmpty()) hubGroup(g.league)?.let { grp ->
             val look = hubLookFor(g.channels, SportsHub.mine(this))
             list.addView(note(if (look != null) getString(R.string.hub_look_for_or_group, look, grp) else getString(R.string.hub_look_in_group, grp)))
         }
@@ -790,22 +855,25 @@ class SportsHubActivity : Activity() {
     }
 
     /** A wide channel tile: the app's icon, the channel's name, and the app (with HD or SD when the name says). */
-    private fun tile(ch: TvGuide.Channel) = card { start(ch.intent) }.apply {
+    private fun tile(ch: TvGuide.Channel) = tile(ch.name, appName(ch.pkg) ?: ch.pkg, resolve(ch.pkg)) { start(ch.intent) }
+
+    /** A channel from the user's own playlist: OK plays it in their IPTV player, or any video player. */
+    private fun tile(s: Xtream.Stream, g: SportsGame) = tile(s.name, getString(R.string.hub_playlist_short), null) { playStream(s, g) }
+
+    private fun tile(name: String, from: String, icon: ResolveInfo?, onClick: () -> Unit) = card(onClick).apply {
         layoutParams = LinearLayout.LayoutParams(dp(270), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(10) }
         minimumHeight = dp(56)
-        resolve(ch.pkg)?.let { info ->
-            addView(ImageView(context).apply { setImageDrawable(info.loadIcon(packageManager)) },
-                LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(12) })
-        }
+        if (icon != null) addView(ImageView(context).apply { setImageDrawable(icon.loadIcon(packageManager)) },
+            LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(12) })
         val quality = when {
-            Regex("\\bSD\\b").containsMatchIn(ch.name) -> "  ·  SD"
-            Regex("\\b(HD|FHD|4K|UHD)\\b", RegexOption.IGNORE_CASE).containsMatchIn(ch.name) -> "  ·  HD"
+            Regex("\\bSD\\b").containsMatchIn(name) -> "  ·  SD"
+            Regex("\\b(HD|FHD|4K|UHD)\\b", RegexOption.IGNORE_CASE).containsMatchIn(name) -> "  ·  HD"
             else -> ""
         }
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(text(ch.name, 15f, bold = true))
-            addView(text((appName(ch.pkg) ?: ch.pkg) + quality, 12f, alpha = 0.75f))
+            addView(text(name, 15f, bold = true))
+            addView(text(from + quality, 12f, alpha = 0.75f))
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     }
 
@@ -847,6 +915,22 @@ class SportsHubActivity : Activity() {
             ?.let { "$side · " + getString(R.string.hub_group_short, it) } ?: side
         if (withGroup.isNotEmpty()) addView(text(withGroup, 15f, alpha = 0.75f),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(16) })
+    }
+
+    /** The game's channels in the user's own playlist ("NFL 07: 1pm Giants at Colts"), full quality first. */
+    private fun playlistChannels(g: SportsGame): List<Xtream.Stream> {
+        val teams = listOfNotNull(g.away?.name, g.home?.name)
+        if (g.state == "post" || teams.size < 2) return emptyList()
+        return hubGameChannels(Xtream.known(), teams) { it.name }.take(12)
+    }
+
+    /** Plays a playlist channel in the IPTV app picked for the league (or found on the TV), else any video player. */
+    private fun playStream(st: Xtream.Stream, g: SportsGame) {
+        val pkg = watchApps(SportsHub.app(this, g.league)).firstOrNull()
+        for (i in listOfNotNull(pkg?.let { Xtream.play(st, it) }, Xtream.play(st, null))) {
+            try { startActivity(i); return } catch (e: Exception) { }
+        }
+        toast(getString(R.string.hub_no_player))
     }
 
     /**
