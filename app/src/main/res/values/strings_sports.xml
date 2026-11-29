@@ -64,5 +64,10 @@
     <string name="hub_have_not">Press OK to tick</string>
     <string name="hub_mine_reset">Clear my channels</string>
     <string name="hub_not_mine">Not on your channels</string>
-    <string name="hub_not_mine_long">This game isn\'t on any channel you have in %1$s. Try the apps below, or pick your channels in Settings › My channels.</string>
+    <string name="hub_not_mine_long">This game isn\'t on any channel you have in %1$s. Try the apps above, or pick your channels in Settings › My channels.</string>
+    <string name="hub_your_apps">Your IPTV apps</string>
+    <string name="hub_apps">Watch apps on every game</string>
+    <string name="hub_n_apps">%1$d apps</string>
+    <string name="hub_apps_about">Each ticked app gets its own Watch on row on every game. Andromeda ticks the IPTV apps it finds (TiviMate, TubPlayer, Channelbox and the like). Press OK on an app to tick or untick it.</string>
+    <string name="hub_app_ticked">✓ On every game</string>
 </resources>
