@@ -64,14 +64,14 @@ class SportsHubTest {
 
     // ---------- my teams ----------
 
-    @Test fun teamShowsLastResultLiveAndNextThree() {
+    @Test fun teamShowsLastWeekAndNextWeek() {
         val now = at(2026, 11, 29, 15)
         val games = listOf(
-            game("old", "post", now - 10 * day), game("last", "post", now - 3 * day), game("now", "in", now - hour),
-            game("n1", "pre", now + day), game("n2", "pre", now + 8 * day), game("n3", "pre", now + 15 * day),
-            game("n4", "pre", now + 22 * day), game("other", "pre", now + day, away = "19", home = "21"),
+            game("old", "post", now - 10 * day), game("last", "post", now - 3 * day), game("before", "post", now - 6 * day),
+            game("now", "in", now - hour), game("n1", "pre", now + day), game("n2", "pre", now + 6 * day),
+            game("n3", "pre", now + 8 * day), game("other", "pre", now + day, away = "19", home = "21"),
         )
-        assertEquals(listOf("last", "now", "n1", "n2", "n3"), hubTeamGames(games, "2", now).map { it.id })
+        assertEquals(listOf("before", "last", "now", "n1", "n2"), hubTeamGames(games, "2", now).map { it.id })
     }
 
     @Test fun postponedGameIsNoResult() {

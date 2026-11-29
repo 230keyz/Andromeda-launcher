@@ -24,6 +24,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -362,6 +363,7 @@ class SportsHubActivity : Activity() {
         clear()
         val now = System.currentTimeMillis()
         var target: View? = null
+        var firstChannel: View? = null
         teams.sortedBy { it.name.lowercase(Locale.getDefault()) }.forEach { team ->
             val key = "${team.sport}/${team.league}/${team.teamId}"
             val games = hubTeamGames(l.games, team.teamId, now, league = "${team.sport}/${team.league}")
@@ -384,11 +386,29 @@ class SportsHubActivity : Activity() {
             list.addView(v)
             if (open) {
                 if (games.isEmpty()) list.addView(note(getString(if (l.failed) R.string.hub_offline_long else R.string.hub_team_none)))
-                games.forEach { list.addView(gameRow(it).apply { setPadding(paddingLeft + dp(32), paddingTop, paddingRight, paddingBottom) }) }
+                games.forEach { g ->
+                    list.addView(gameRow(g).apply { setPadding(paddingLeft + dp(32), paddingTop, paddingRight, paddingBottom) })
+                    // The game's own channels in every app that shares them, as a row of wide tiles under it: OK plays one.
+                    val chans = gameChannels(g)
+                    if (chans.isNotEmpty()) {
+                        val shelf = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(40), dp(4), dp(8), dp(10)) }
+                        chans.forEach { ch ->
+                            val c = tile(ch)
+                            // Opening a team puts the cursor on its first channel, ready to play.
+                            if (key == focusKey && firstChannel == null) firstChannel = c
+                            shelf.addView(c)
+                        }
+                        list.addView(HorizontalScrollView(this).apply {
+                            isHorizontalScrollBarEnabled = false
+                            clipToPadding = false
+                            addView(shelf)
+                        })
+                    }
+                }
             }
         }
         list.addView(row(getString(R.string.hub_change_teams), "›") { push { sportsPage() } })
-        target?.let { v -> list.post { v.requestFocus() } }
+        ((if (focusKey != null && focusKey in openTeams) firstChannel else null) ?: target)?.let { v -> list.post { v.requestFocus() } }
     }
 
     private fun leaguesPage() {
@@ -760,6 +780,26 @@ class SportsHubActivity : Activity() {
             v.animate().scaleX(if (has) 1.015f else 1f).scaleY(if (has) 1.015f else 1f).setDuration(140).start()
         }
         setOnClickListener { onClick() }
+    }
+
+    /** A wide channel tile: the app's icon, the channel's name, and the app (with HD or SD when the name says). */
+    private fun tile(ch: TvGuide.Channel) = card { start(ch.intent) }.apply {
+        layoutParams = LinearLayout.LayoutParams(dp(270), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(10) }
+        minimumHeight = dp(56)
+        resolve(ch.pkg)?.let { info ->
+            addView(ImageView(context).apply { setImageDrawable(info.loadIcon(packageManager)) },
+                LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(12) })
+        }
+        val quality = when {
+            Regex("\\bSD\\b").containsMatchIn(ch.name) -> "  ·  SD"
+            Regex("\\b(HD|FHD|4K|UHD)\\b", RegexOption.IGNORE_CASE).containsMatchIn(ch.name) -> "  ·  HD"
+            else -> ""
+        }
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(text(ch.name, 15f, bold = true))
+            addView(text((appName(ch.pkg) ?: ch.pkg) + quality, 12f, alpha = 0.75f))
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     }
 
     private fun row(title: String, value: String, logo: String? = null, icon: ResolveInfo? = null, onClick: () -> Unit) = card(onClick).apply {
