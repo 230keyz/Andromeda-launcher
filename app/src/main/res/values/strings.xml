@@ -379,6 +379,11 @@
     <string name="wallhaven_loading">Getting a picture from Wallhaven…</string>
     <string name="reddit_subreddit">Subreddit</string>
     <string name="reddit_loading">Getting a picture from Reddit…</string>
+    <string name="reddit_failed">Couldn\'t get a picture from Reddit: %1$s</string>
+    <string name="next_wallpaper">Next wallpaper</string>
+    <string name="no_collection">The Andromeda Collection isn\'t ready yet</string>
+    <string name="top_align">Top icons</string>
+    <string name="help_top_align">Where the icons at the top of the screen sit: on the right, or in the middle.</string>
     <!-- Remote keys: change what a button on the remote does -->
     <string name="section_clock_weather">Clock &amp; weather</string>
     <string name="section_remote_home">Home &amp; remote</string>
@@ -463,7 +468,7 @@
     <string name="get_wallpaper_pack">More photos (%1$s)</string>
     <string name="downloading_wallpapers">Downloading wallpapers (%1$s)…</string>
     <string name="wallpapers_failed">Couldn\'t download the wallpapers. Check the connection and try again.</string>
-    <string name="help_wallpaper_pack">Open Built-in to check for new wallpapers and update downloaded photos. Press OK on a new photo to download it.</string>
+    <string name="help_wallpaper_pack">Pictures that come with Andromeda. Press OK on one to preview it.</string>
     <string name="theme_wallpaper">Wallpaper</string>
     <string name="help_theme_wallpaper">Wallpaper picks light or dark from your picture, and the glass takes its colours.</string>
     <string name="clock_style">Clock style</string>

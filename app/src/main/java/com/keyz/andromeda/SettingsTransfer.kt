@@ -20,6 +20,7 @@ internal object SettingsTransfer {
         "row_height" to setOf("top", "middle", "bottom"),
         "row_gap" to setOf("tight", "normal", "roomy"),
         "tile_back" to setOf("card", "none"),
+        "top_align" to setOf("right", "centre"),
         "row_align" to setOf("left", "centre", "right"),
         "names" to setOf("focus", "always", "never"),
         "row_show" to setOf("always", "down", "never"),
@@ -82,7 +83,7 @@ internal object SettingsTransfer {
                 else -> {
                     require(value is String && value.length <= 16_384 && '\u0000' !in value) { "Invalid $key" }
                     if (key == "order") require(value.isEmpty() || value.split(',').let { it.size <= 512 && it.all(pkg::matches) }) { "Invalid order" }
-                    if (key == "top_bar") require(value.split(',').all { it in setOf("wifi", "sources", "apps", "system", "plume", "timer", "power", "recents", "screensaver") }) { "Invalid top bar" }
+                    if (key == "top_bar") require(value.split(',').all { it in setOf("wifi", "sources", "apps", "system", "plume", "timer", "power", "recents", "screensaver", "wallpaper") }) { "Invalid top bar" }
                     value
                 }
             }
