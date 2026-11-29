@@ -6,7 +6,7 @@ package com.keyz.andromeda
  */
 internal object TopBar {
     /** The most icons the bar shows: more crowd the clock and Cue. */
-    const val MAX = 5
+    const val MAX = 6
 
     /** The first [MAX] of the icons on screen. [required] stays on even when it is further along: it takes the last place. */
     fun cap(shown: List<String>, required: String): List<String> {

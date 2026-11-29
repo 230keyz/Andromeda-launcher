@@ -211,6 +211,24 @@
                 android:padding="8dp"
                 android:src="@drawable/ms_bedtime"
                 android:visibility="gone" />
+
+            <!-- Next wallpaper: the next Andromeda Collection picture, or a new online one. -->
+            <ImageView
+                android:id="@+id/wallpaperButton"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="8dp"
+                android:contentDescription="@string/next_wallpaper"
+                android:focusable="true"
+                android:padding="8dp"
+                android:src="@drawable/ms_wallpaper" />
+
+            <!-- Top icons: Centre gives this the same weight as the clock's column, so the icons sit mid-screen. -->
+            <View
+                android:id="@+id/topBarEnd"
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="0" />
         </LinearLayout>
 
         <!-- Cue: what is playing. A compact glass pill at rest (art, title, moving bars); selected, it

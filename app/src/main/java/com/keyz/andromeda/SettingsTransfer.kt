@@ -19,6 +19,8 @@ internal object SettingsTransfer {
         "row_size" to setOf("smallest", "small", "standard", "large", "largest"),
         "row_height" to setOf("top", "middle", "bottom"),
         "row_gap" to setOf("tight", "normal", "roomy"),
+        "tile_back" to setOf("card", "none"),
+        "top_align" to setOf("right", "centre"),
         "row_align" to setOf("left", "centre", "right"),
         "names" to setOf("focus", "always", "never"),
         "row_show" to setOf("always", "down", "never"),
@@ -29,7 +31,7 @@ internal object SettingsTransfer {
         "wx_unit" to setOf("c", "f"),
     )
     // Backups record the source TV's apps and defaults so row_hidden keeps its meaning on another TV.
-    private val switches = setOf("glass", "colour_icons", "app_anim", "row_drop", "cw_colour", "geo_manual", "extras_moved", "all_apps_mobile")
+    private val switches = setOf("glass", "colour_icons", "app_anim", "row_drop", "cw_colour", "geo_manual", "extras_moved", "all_apps_mobile", "row_fade")
     private val clockFormats = ClockFormat.entries.associateBy { it.key }
     private val keys = choices.keys + switches + clockFormats.keys + setOf("order", "row_hidden", "row_extras", "row_apps", "cw_off", "row_name", "top_bar",
         "wp_every", "geo_city", "geo_lat", "geo_lon", "icon_pack")
@@ -81,7 +83,7 @@ internal object SettingsTransfer {
                 else -> {
                     require(value is String && value.length <= 16_384 && '\u0000' !in value) { "Invalid $key" }
                     if (key == "order") require(value.isEmpty() || value.split(',').let { it.size <= 512 && it.all(pkg::matches) }) { "Invalid order" }
-                    if (key == "top_bar") require(value.split(',').all { it in setOf("wifi", "sources", "apps", "system", "plume", "timer", "power", "recents", "screensaver") }) { "Invalid top bar" }
+                    if (key == "top_bar") require(value.split(',').all { it in setOf("wifi", "sources", "apps", "system", "plume", "timer", "power", "recents", "screensaver", "wallpaper") }) { "Invalid top bar" }
                     value
                 }
             }

@@ -514,6 +514,7 @@ class MainActivity : Activity() {
             R.id.timerButton to { isl.menu(findViewById(R.id.timerButton)) },
             R.id.recentsButton to { openAllApps(recent = true) },
             R.id.screensaverButton to { startScreensaver() },
+            R.id.wallpaperButton to { nextWallpaper() },
         )) findViewById<ImageView>(id).apply {
             setColorFilter(fg)
             val ring = GradientDrawable().apply { shape = GradientDrawable.OVAL }
@@ -628,6 +629,7 @@ class MainActivity : Activity() {
         Wallhaven.onChanged = wallhavenChanged
         Wallhaven.refresh(applicationContext, prefs, photoEvery())
         Reddit.onChanged = redditChanged
+        Reddit.onFailed = redditFailed
         Reddit.refresh(applicationContext, prefs, photoEvery())
         ui.post { updateBadge() } // after layout, so the icon has its size
         if (allAppsRequested) {
@@ -707,6 +709,7 @@ class MainActivity : Activity() {
             if (Bing.onChanged === bingChanged) Bing.onChanged = null
             if (Wallhaven.onChanged === wallhavenChanged) Wallhaven.onChanged = null
             if (Reddit.onChanged === redditChanged) Reddit.onChanged = null
+            if (Reddit.onFailed === redditFailed) Reddit.onFailed = null
             unregisterReceiver(packageReceiver)
             applicationContext.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(net)
             getSystemService(TvInputManager::class.java)?.unregisterCallback(inputCallback)
@@ -1736,12 +1739,16 @@ class MainActivity : Activity() {
         if (allowUhd) runCatching { decode(false) }.getOrNull() else null
     }
 
+    private fun collectionStandIn(allowUhd: Boolean) =
+        packFiles().firstOrNull()?.let { f -> fitWallpaper(allowUhd) { File(packDir(), f).inputStream() } }
+
     private fun decodeWallpaper(choice: String, allowUhd: Boolean = false): Bitmap? {
         if (choice.startsWith("plain:")) return null
         return when {
             choice == Bing.CHOICE -> fitWallpaper(allowUhd) { Bing.file(this).inputStream() }
-            choice == Wallhaven.CHOICE -> if (Wallhaven.file(this).exists()) fitWallpaper(allowUhd) { Wallhaven.file(this).inputStream() } else null
-            choice == Reddit.CHOICE -> if (Reddit.file(this).exists()) fitWallpaper(allowUhd) { Reddit.file(this).inputStream() } else null
+            // Until an online picture arrives (or when it can't), the first Andromeda Collection picture shows, not black.
+            choice == Wallhaven.CHOICE -> if (Wallhaven.file(this).exists()) fitWallpaper(allowUhd) { Wallhaven.file(this).inputStream() } else collectionStandIn(allowUhd)
+            choice == Reddit.CHOICE -> if (Reddit.file(this).exists()) fitWallpaper(allowUhd) { Reddit.file(this).inputStream() } else collectionStandIn(allowUhd)
             choice == ShowsWall.CHOICE -> {
                 ShowsWall.migrate(this)
                 fitWallpaper(allowUhd) { ShowsWall.file(this).inputStream() }
@@ -1961,19 +1968,23 @@ class MainActivity : Activity() {
     private var packCatalog = emptyList<PackPhoto>()
     private var packBusy = false
     /** When Built-in last asked GitHub for new photos; once a day is enough, and each check hashes every photo. */
-    private var packCheckedAt = 0L
     private var refreshPackPage: (() -> Unit)? = null
 
     private fun packDir() = File(filesDir, "wallpaper-pack")
 
-    /** Include local files even when GitHub is unavailable or no longer lists them. */
-    private fun packFiles() = (packCatalog.map { it.file } +
-        packDir().listFiles { f -> f.isFile && packFileName(f.name) }.orEmpty().map { it.name }).distinct().sorted()
+    /**
+     * The Andromeda Collection: only the wallpapers that ship inside the app (assets/andromeda-pack), once they
+     * are copied out. Plume's online pack is no longer offered or mixed in.
+     */
+    private fun packFiles(): List<String> {
+        val bundled = assets.list(BUNDLED_PACK).orEmpty().filter { packFileName(it) }.toSet()
+        return packDir().listFiles { f -> f.isFile && f.name in bundled }.orEmpty().map { it.name }.sorted()
+    }
 
     private fun packSize(photos: List<PackPhoto>) = String.format(java.util.Locale.ROOT, "%.1f MB", photos.sumOf { it.size } / 1_000_000.0)
 
     /** Refresh only on entry. Existing downloads update by content; new photos wait for OK. */
-    private fun pickBuiltIn(forDark: Boolean, focusOn: String? = null, refresh: Boolean = true) {
+    private fun pickBuiltIn(forDark: Boolean, focusOn: String? = null) {
         var active = true
         val current = currentWallpaper(forDark)
         val missing = packCatalog.filter { !File(packDir(), it.file).isFile }
@@ -1997,52 +2008,8 @@ class MainActivity : Activity() {
                 }
             }
         } + get), forDark, current, focusOn) { pickWallpaper(forDark, getString(R.string.built_in)) }
-        refreshPackPage = { if (wallPreview == null && photoPreview == null) pickBuiltIn(forDark, focusOn, false) }
+        refreshPackPage = { if (wallPreview == null && photoPreview == null) pickBuiltIn(forDark, focusOn) }
         pageExit = { active = false; refreshPackPage = null }
-        if (refresh && !packBusy && (packCheckedAt == 0L || SystemClock.elapsedRealtime() - packCheckedAt > 24 * 3600_000L)) {
-            packBusy = true
-            io.execute {
-                val changed = mutableSetOf<String>()
-                var updateFailed = false
-                val catalog = try {
-                    // shortcut: GitHub's directory API supports 1,000 entries; use the tree API for a larger pack.
-                    val entries = org.json.JSONArray(openStream("https://api.github.com/repos/$WALLPAPER_REPO/contents/wallpapers?ref=main").use { it.readBytes().decodeToString() })
-                    require(entries.length() < 1000)
-                    val photos = (0 until entries.length()).mapNotNull { i ->
-                        val entry = entries.getJSONObject(i)
-                        if (entry.optString("type") != "file" || !packFileName(entry.getString("name"))) null
-                        else PackPhoto(entry.getString("name"), entry.getLong("size"), entry.getString("sha"))
-                    }
-                    require(photos.map { it.file }.distinct().size == photos.size)
-                    val updates = photos.filter { File(packDir(), it.file).isFile && !it.current(packDir()) }
-                    if (updates.isNotEmpty()) ui.post { if (!isDestroyed) toast(getString(R.string.downloading_wallpapers, packSize(updates))) }
-                    for (photo in updates) {
-                        try {
-                            if (photo.download(packDir()) { openStream(PACK_URL + photo.file + "?v=" + photo.sha) }) changed += "pack:${photo.file}"
-                        } catch (e: Exception) {
-                            updateFailed = true
-                            android.util.Log.w("Andromeda", "wallpaper update: ${photo.file}", e)
-                        }
-                    }
-                    photos
-                } catch (e: Exception) {
-                    android.util.Log.w("Andromeda", "wallpaper catalogue", e)
-                    null
-                }
-                ui.post {
-                    packBusy = false
-                    if (isDestroyed) return@post
-                    if (catalog != null && !updateFailed) packCheckedAt = SystemClock.elapsedRealtime()
-                    val newCatalog = catalog != null && catalog != packCatalog
-                    if (catalog != null) packCatalog = catalog
-                    for (c in changed) { thumbCache.remove("$c|false"); thumbCache.remove("$c|true") }
-                    if (currentWallpaper() in changed) loadWallpaper()
-                    if (updateFailed || (catalog == null && packFiles().isEmpty())) toast(getString(R.string.wallpapers_failed), long = true)
-                    // Rebuild the grid only when it would look different; a rebuild blanks every picture for a moment.
-                    if (newCatalog || changed.isNotEmpty()) refreshPackPage?.invoke()
-                }
-            }
-        }
     }
 
     private fun downloadPack(photos: List<PackPhoto>, done: (Boolean) -> Unit) {
@@ -2520,6 +2487,10 @@ class MainActivity : Activity() {
     private val wallhavenChanged: () -> Unit = { if (currentWallpaper() == Wallhaven.CHOICE) loadWallpaper() }
 
     private val redditChanged: () -> Unit = { if (currentWallpaper() == Reddit.CHOICE) loadWallpaper() }
+
+    private val redditFailed: (String) -> Unit = { why ->
+        if (!isDestroyed && currentWallpaper() == Reddit.CHOICE) toast(getString(R.string.reddit_failed, why), long = true)
+    }
 
     // ---------- shows wallpaper (see ShowsWall) ----------
 
@@ -3350,6 +3321,21 @@ class MainActivity : Activity() {
                 alignRow()
                 renderSettings(R.string.row_height)
             },
+            R.string.top_align to { d ->
+                prefs.edit().putString("top_align", listOf("right", "centre").step(topAlign(), d)).apply()
+                alignTopBar()
+                renderSettings(R.string.top_align)
+            },
+            R.string.tile_back to { d ->
+                prefs.edit().putString("tile_back", ROW_BACKS.keys.toList().step(tileBack(), d)).apply()
+                renderApps()
+                renderSettings(R.string.tile_back)
+            },
+            R.string.row_fade to { d ->
+                prefs.edit().putBoolean("row_fade", listOf(false, true).step(rowFade(), d)).apply()
+                renderApps()
+                renderSettings(R.string.row_fade)
+            },
             R.string.row_spacing to { d ->
                 prefs.edit().putString("row_gap", ROW_GAPS.keys.toList().step(rowGapName(), d)).apply()
                 renderApps()
@@ -3438,6 +3424,15 @@ class MainActivity : Activity() {
             },
             R.string.row_height to Triple(getString(R.string.row_height), getString(ROW_HEIGHTS.getValue(rowHeight()))) {
                 steps[R.string.row_height]!!(1)
+            },
+            R.string.top_align to Triple(getString(R.string.top_align), getString(if (topAlign() == "centre") R.string.align_centre else R.string.align_right)) {
+                steps[R.string.top_align]!!(1)
+            },
+            R.string.tile_back to Triple(getString(R.string.tile_back), getString(ROW_BACKS.getValue(tileBack()))) {
+                steps[R.string.tile_back]!!(1)
+            },
+            R.string.row_fade to Triple(getString(R.string.row_fade), getString(if (rowFade()) R.string.on else R.string.off)) {
+                steps[R.string.row_fade]!!(1)
             },
             R.string.row_spacing to Triple(getString(R.string.row_spacing), getString(ROW_GAPS.getValue(rowGapName()).first)) {
                 steps[R.string.row_spacing]!!(1)
@@ -3595,9 +3590,9 @@ class MainActivity : Activity() {
         // In the order things sit on the home screen, top to bottom, then the TV itself.
         val sections = listOf(
             Triple(R.string.section_style, "${rows[R.string.theme]!!.second} · ${getString(glassName())}",
-                listOf(R.string.theme, R.string.glass, R.string.app_animations)),
+                listOf(R.string.theme, R.string.glass, R.string.app_animations, R.string.top_align)),
             Triple(R.string.section_app_row, "${rows[R.string.apps_in_row]!!.second} · ${rows[R.string.row_position]!!.second}",
-                listOf(R.string.edit_apps_row, R.string.apps_in_row, R.string.sort_apps, R.string.icon_style, R.string.icon_pack, R.string.row_size, R.string.row_spacing, R.string.app_names, R.string.row_position, R.string.row_height)),
+                listOf(R.string.edit_apps_row, R.string.apps_in_row, R.string.sort_apps, R.string.icon_style, R.string.icon_pack, R.string.tile_back, R.string.row_fade, R.string.row_size, R.string.row_spacing, R.string.app_names, R.string.row_position, R.string.row_height)),
             // "When hidden" only means something once the row can hide.
             Triple(R.string.bottom_row, "${rowName()} · ${rows[R.string.show_row]!!.second}", listOfNotNull(R.string.show_row, R.string.apps_when_hidden.takeIf { rowShow() != "always" },
                 R.string.row_name, R.string.show_icons, R.string.cw_apps, R.string.cw_channels, R.string.cards_rows, R.string.restore_hidden)),
@@ -3647,6 +3642,9 @@ class MainActivity : Activity() {
                 R.string.row_position to ROW_ALIGN.values.map { getString(it.first) to null },
                 R.string.row_height to ROW_HEIGHTS.values.map { getString(it) to null },
                 R.string.row_spacing to ROW_GAPS.values.map { getString(it.first) to null },
+                R.string.tile_back to ROW_BACKS.values.map { getString(it) to null },
+                R.string.top_align to listOf(R.string.align_right, R.string.align_centre).map { getString(it) to null },
+                R.string.row_fade to listOf(R.string.off, R.string.on).map { getString(it) to null },
                 R.string.show_row to ROW_SHOW.values.map { getString(it) to null },
                 R.string.apps_when_hidden to listOf(R.string.stays_put, R.string.moves_down).map { getString(it) to null },
                 R.string.show_icons to listOf(R.string.monochrome, R.string.colour).map { getString(it) to null },
@@ -4939,6 +4937,26 @@ class MainActivity : Activity() {
 
     private fun rowGap() = dp(ROW_GAPS.getValue(rowGapName()).second)
 
+    /** "card" or "none": what sits behind the apps row's tiles. */
+    private fun tileBack() = prefs.getString("tile_back", "card")!!.takeIf { it in ROW_BACKS } ?: "card"
+
+    /** Apps further from the selected one fade out, so the row trails off at its ends. */
+    private fun rowFade() = prefs.getBoolean("row_fade", false)
+
+    /** True while renderApps builds the row's tiles: [style] then leaves out the card when Tile background is None. */
+    private var buildingRow = false
+
+    private fun floatingTiles() = buildingRow && tileBack() == "none"
+
+    /** Fades each row tile by its distance from [at], the selected one: 1, then 0.7, 0.45, 0.3 and no lower. */
+    private fun fadeRow(at: Int) {
+        for (i in 0 until appRow.childCount) {
+            val far = kotlin.math.abs(i - at)
+            val a = if (at < 0 || !rowFade()) 1f else when (far) { 0 -> 1f; 1 -> 0.7f; 2 -> 0.45f; else -> 0.3f }
+            appRow.getChildAt(i).animate().alpha(a).setDuration(160).start()
+        }
+    }
+
     private fun renderApps() {
         val focusedTag = currentFocus?.tag
         // Rebuilds can happen in the background (an app or HDMI device added); only take focus if the row had it.
@@ -4957,7 +4975,9 @@ class MainActivity : Activity() {
         }
         appRow.removeAllViews()
         val hidden = rowHiddenSet()
-        val tiles = sortedApps().filter { inRow(it.pkg, hidden, it.extra) }.map { appTile(it, labeled = false) }
+        buildingRow = true
+        val tiles = try { sortedApps().filter { inRow(it.pkg, hidden, it.extra) }.map { appTile(it, labeled = false) } }
+            finally { buildingRow = false }
         if (tiles.isEmpty()) return showNames()
         tiles.forEachIndexed { i, t ->
             t.id = View.generateViewId()
@@ -4967,6 +4987,7 @@ class MainActivity : Activity() {
                 own.onFocusChange(v, focused)
                 if (focused) lastApp = v
                 showRowLabel(v, focused)
+                if (rowFade()) ui.post { fadeRow(if (currentFocus?.parent === appRow) appRow.indexOfChild(currentFocus) else -1) }
             }
         }
         showNames()
@@ -5093,11 +5114,11 @@ class MainActivity : Activity() {
             logo != null -> tile(name.takeIf { !logo.second }, getDrawable(logo.first)!!, true, a.pkg,
                 wordmarkInset = if (!logo.second) null else if (labeled) dp(28) else (dp(14) * rowScale()).toInt(),
                 tint = if (onColour && BRAND_COLOURS[a.pkg] != null) Color.WHITE else BRAND_COLOURS[a.pkg]?.takeIf { colour }) { launch(a) }
-                .also { if (onColour) BRAND_COLOURS[a.pkg]?.let { c -> it.backgroundTintList = ColorStateList.valueOf(deepen(c)) } }
+                .also { if (onColour && !floatingTiles()) BRAND_COLOURS[a.pkg]?.let { c -> it.backgroundTintList = ColorStateList.valueOf(deepen(c)) } }
             else -> cachedGlyph(a)?.let { g ->
                 val accent = cachedAccent(a)
                 tile(name, g, true, a.pkg, tint = if (onColour && accent != null) Color.WHITE else if (colour) accent else null) { launch(a) }
-                    .also { if (onColour && accent != null) it.backgroundTintList = ColorStateList.valueOf(deepen(accent)) }
+                    .also { if (onColour && accent != null && !floatingTiles()) it.backgroundTintList = ColorStateList.valueOf(deepen(accent)) }
             }
                 ?: if (colour || onColour) tile(name, a.icon.constantState?.newDrawable(resources) ?: a.icon, false, a.pkg) { launch(a) }
                 // A copy: greying the shared icon itself would keep it grey after switching to colour.
@@ -5657,7 +5678,7 @@ class MainActivity : Activity() {
 
     /** The bar's icons in their default order, with the key each is saved under. */
     private val TOP_KEYS = linkedMapOf(R.id.wifi to "wifi", R.id.sourcesButton to "sources", R.id.allAppsButton to "apps",
-        R.id.systemSettings to "system", R.id.launcherSettings to "plume", R.id.timerButton to "timer", R.id.powerButton to "power",
+        R.id.systemSettings to "system", R.id.launcherSettings to "plume", R.id.wallpaperButton to "wallpaper", R.id.timerButton to "timer", R.id.powerButton to "power",
         R.id.recentsButton to "recents", R.id.screensaverButton to "screensaver")
 
     /** The icons the bar shows, in order: the saved list, or all of them. Plume settings is always on it. */
@@ -5692,6 +5713,44 @@ class MainActivity : Activity() {
         // Taking the focused icon out passed focus on, down to the empty app row's scroller on a cold start, and
         // then the first fill of the row did not take it. Give it back to the bar.
         focused?.let { (if (it.visibility == View.VISIBLE) it else findViewById(shown.first())).requestFocus() }
+        alignTopBar()
+    }
+
+    /** "right" or "centre": where the top bar's icons sit. */
+    private fun topAlign() = prefs.getString("top_align", "right")!!.takeIf { it == "centre" } ?: "right"
+
+    /** Centre: a spacer after the icons as wide as the clock's column before them, so the icons sit mid-screen. */
+    private fun alignTopBar() {
+        findViewById<View>(R.id.topBarEnd)?.let { v ->
+            (v.layoutParams as LinearLayout.LayoutParams).weight = if (topAlign() == "centre") 1f else 0f
+            v.requestLayout()
+        }
+    }
+
+    /**
+     * The top bar's Next wallpaper: a new picture for an online source, the next photo of a folder, and otherwise the
+     * next Andromeda Collection picture.
+     */
+    private fun nextWallpaper() {
+        val c = currentWallpaper()
+        when {
+            c == Wallhaven.CHOICE -> {
+                toast(getString(R.string.wallhaven_loading))
+                Wallhaven.refresh(applicationContext, prefs, photoEvery(), force = true)
+            }
+            c == Reddit.CHOICE -> {
+                toast(getString(R.string.reddit_loading))
+                Reddit.refresh(applicationContext, prefs, photoEvery(), force = true)
+            }
+            c.startsWith("folder:") -> nextPhoto()
+            else -> {
+                val files = packFiles()
+                if (files.isEmpty()) return toast(getString(R.string.no_collection))
+                val next = "pack:" + files[(files.indexOf(c.removePrefix("pack:")) + 1) % files.size]
+                setWallpaper(dark, next)
+                toast(wallpaperName(next))
+            }
+        }
     }
 
     private fun saveTopOrder(order: List<Int>) {
@@ -8111,6 +8170,8 @@ class MainActivity : Activity() {
             cornerRadius = radius.toFloat()
             setDither(true)
         }
+        // Tile background None: no card and no glass; a white ring marks the selected tile.
+        if (floatingTiles()) return floatingStyle(v, radius, lift, rise, onFocus)
         val sheenColors = intArrayOf(0x40FFFFFF, 0x00FFFFFF)
         val sheenLayer = Baked("sheen $radius", gradient(sheenColors)).apply { alpha = 0 }
         val rest = if (card) Baked("card $radius ${cardRest.contentToString()}", gradient(cardRest)) else null
@@ -8136,6 +8197,31 @@ class MainActivity : Activity() {
                 .scaleX(grow).scaleY(grow)
                 .translationY(if (focused && rise) -maxOf(v.height * 0.06f, dp(4).toFloat()) else 0f)
                 .translationZ(if (focused) dp(14).toFloat() else 0f)
+                .setDuration(160).setInterpolator(DECELERATE).start()
+            onFocus?.invoke(focused)
+        }
+    }
+
+    private fun floatingStyle(v: View, radius: Int, lift: Float, rise: Boolean, onFocus: ((Boolean) -> Unit)?) {
+        val ring = GlowRing(radius.toFloat(), dp(3).toFloat(), dp(12).toFloat())
+        // The glow reaches past the tile's edge, so the tile itself isn't clipped; its pictures are rounded instead.
+        v.background = null
+        v.foreground = null
+        v.clipToOutline = false
+        val round = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) = outline.setRoundRect(0, 0, view.width, view.height, radius.toFloat())
+        }
+        (v as? android.view.ViewGroup)?.let { g -> for (i in 0 until g.childCount) g.getChildAt(i).apply { outlineProvider = round; clipToOutline = true } }
+        v.elevation = 0f
+        v.isFocusable = true
+        v.isClickable = true
+        v.setOnLongClickListener { if (!holdFired) fireHold(v); true }
+        v.setOnFocusChangeListener { _, focused ->
+            v.foreground = if (focused) ring else null
+            val grow = if (focused && v.width > 0) minOf(lift, 1 + rowGap() * 1.2f / v.width) else 1f
+            v.animate()
+                .scaleX(grow).scaleY(grow)
+                .translationY(if (focused && rise) -maxOf(v.height * 0.06f, dp(4).toFloat()) else 0f)
                 .setDuration(160).setInterpolator(DECELERATE).start()
             onFocus?.invoke(focused)
         }
@@ -8266,13 +8352,15 @@ class MainActivity : Activity() {
         const val WALLPAPER_CARD = -2
         val WALLPAPER_KEYS = setOf(R.string.wallpaper, R.string.folder_photo_changes, R.string.wp_sources)
         /** Rows whose choices are drawn as pictures (see OptionArt). */
-        val ROW_ART = mapOf(R.string.row_size to "size", R.string.row_position to "position", R.string.row_height to "height", R.string.row_spacing to "spacing")
+        val ROW_ART = mapOf(R.string.row_size to "size", R.string.row_position to "position", R.string.row_height to "height", R.string.row_spacing to "spacing",
+            R.string.tile_back to "back", R.string.row_fade to "fade")
         val ROW_ICONS = mapOf(
             R.string.theme to R.drawable.ms_contrast, R.string.glass to R.drawable.ms_blur_on, R.string.app_animations to R.drawable.ms_open_in_full,
             R.string.edit_apps_row to R.drawable.ms_swap_horiz, R.string.apps_in_row to R.drawable.ms_checklist, R.string.sort_apps to R.drawable.ms_sort,
             R.string.icon_style to R.drawable.ms_apps, R.string.icon_pack to R.drawable.ms_apps, R.string.row_size to R.drawable.ms_format_size, R.string.app_names to R.drawable.ms_label,
             R.string.row_position to R.drawable.ms_format_align_left,
             R.string.row_height to R.drawable.ms_vertical_align_bottom, R.string.row_spacing to R.drawable.ms_view_carousel,
+            R.string.top_align to R.drawable.ms_format_align_left, R.string.tile_back to R.drawable.ms_blur_on, R.string.row_fade to R.drawable.ms_filter_list,
             R.string.show_row to R.drawable.ms_visibility, R.string.apps_when_hidden to R.drawable.ms_vertical_align_bottom, R.string.row_name to R.drawable.ms_edit,
             R.string.show_icons to R.drawable.ms_badge, R.string.cw_apps to R.drawable.ms_widgets, R.string.cw_channels to R.drawable.ms_podcasts,
             R.string.restore_hidden to R.drawable.ms_visibility_off,
@@ -8299,7 +8387,7 @@ class MainActivity : Activity() {
         val ROW_HELP = mapOf(
             R.string.section_style to R.string.help_style, R.string.section_clock_weather to R.string.help_clock_weather,
             R.string.theme to R.string.help_theme, R.string.glass to R.string.help_glass, R.string.app_animations to R.string.help_app_animations,
-            R.string.app_names to R.string.help_app_names, R.string.row_position to R.string.help_row_position, R.string.row_height to R.string.help_row_height, R.string.row_spacing to R.string.help_row_spacing, R.string.show_row to R.string.help_show_row,
+            R.string.app_names to R.string.help_app_names, R.string.row_position to R.string.help_row_position, R.string.row_height to R.string.help_row_height, R.string.row_spacing to R.string.help_row_spacing, R.string.tile_back to R.string.help_tile_back, R.string.top_align to R.string.help_top_align, R.string.row_fade to R.string.help_row_fade, R.string.show_row to R.string.help_show_row,
             R.string.clock_style to R.string.help_clock_style, R.string.clock_size to R.string.help_clock_size, R.string.weather to R.string.help_weather, R.string.weather_units to R.string.help_units, R.string.screensaver to R.string.help_screensaver_pick,
             R.string.test_screensaver to R.string.help_preview, R.string.folder_photo_changes to R.string.help_photo_every,
             R.string.section_app_row to R.string.help_apps_row, R.string.bottom_row to R.string.help_shows_row,
@@ -8376,7 +8464,6 @@ class MainActivity : Activity() {
         const val CHOSEN = "✓"
         const val REPO = "230keyz/andromeda-launcher"
         /** Built-in wallpaper pack: still served from Plume's public repo until Andromeda hosts its own. */
-        const val WALLPAPER_REPO = "aradhyas8/Plume_Launcher"
         const val UPDATE_STATUS = "com.keyz.andromeda.UPDATE_STATUS"
         const val WRITE_EPG ="com.android.providers.tv.permission.WRITE_EPG_DATA"
         const val TV_SETTINGS = "com.android.tv.settings"
@@ -8385,6 +8472,8 @@ class MainActivity : Activity() {
         /** "Size" setting -> its name, and how many tiles fit across. 8 and 4 keep the columns over the four cards. */
         val ROW_SIZES = linkedMapOf("smallest" to (R.string.size_smallest to 12), "small" to (R.string.size_small to 10),
             "standard" to (R.string.size_standard to 8), "large" to (R.string.size_large to 6), "largest" to (R.string.size_largest to 4))
+        /** What sits behind each apps-row tile: a card, or nothing (the icon floats on the wallpaper, ringed when selected). */
+        val ROW_BACKS = linkedMapOf("card" to R.string.tile_back_card, "none" to R.string.tile_back_none)
         /** Where the apps row sits between the top bar and the bottom of the screen. */
         val ROW_HEIGHTS = linkedMapOf("top" to R.string.height_top, "middle" to R.string.height_middle, "bottom" to R.string.height_bottom)
         /** Space between the apps row's tiles: its name, and the gap in dp. */

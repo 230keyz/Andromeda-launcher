@@ -40,10 +40,10 @@ class TopBarTest {
         assertEquals(listOf("wifi", "apps", "plume", "system"), TopBar.addAfter(order, "system", "missing"))
     }
 
-    @Test fun theBarShowsAtMostFiveAndAlwaysPlumeSettings() {
-        val six = listOf("wifi", "sources", "apps", "system", "timer", "plume")
-        assertEquals(listOf("wifi", "sources", "apps", "system", "plume"), TopBar.cap(six, "plume"))
-        assertEquals(listOf("plume", "wifi", "sources", "apps", "system"), TopBar.cap(listOf("plume") + (six - "plume"), "plume"))
+    @Test fun theBarShowsAtMostSixAndAlwaysPlumeSettings() {
+        val seven = listOf("wifi", "sources", "apps", "system", "timer", "wallpaper", "plume")
+        assertEquals(listOf("wifi", "sources", "apps", "system", "timer", "plume"), TopBar.cap(seven, "plume"))
+        assertEquals(listOf("plume", "wifi", "sources", "apps", "system", "timer"), TopBar.cap(listOf("plume") + (seven - "plume"), "plume"))
         assertEquals(listOf("plume"), TopBar.cap(listOf("plume"), "plume"))
     }
 

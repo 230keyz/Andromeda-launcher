@@ -64,6 +64,30 @@ internal class OptionArt(private val kind: String, private val index: Int, priva
                 paint.color = tile
                 for (i in 0 until n) c.drawRoundRect(b.left + m + i * (w + gap), top, b.left + m + i * (w + gap) + w, top + h, h * .18f, h * .18f, paint)
             }
+            "back", "fade" -> { // four tiles: framed or bare ("back"), even or trailing off from the middle ("fade")
+                val n = 4
+                val gap = b.width() * 0.04f
+                val w = b.width() * 0.13f
+                val group = n * w + (n - 1) * gap
+                val left = b.centerX() - group / 2
+                val h = w * 0.75f
+                val top = b.centerY() - h / 2
+                for (i in 0 until n) {
+                    val x = left + i * (w + gap)
+                    val far = if (i == 1) 0 else if (i == 0 || i == 2) 1 else 2
+                    val k = if (kind == "fade" && index == 1) floatArrayOf(1f, .55f, .3f)[far] else 1f
+                    paint.color = (tile and 0xFFFFFF) or (((tile ushr 24) * k).toInt() shl 24)
+                    if (kind == "back" && index == 1) { // bare: a small mark, and only the selected tile framed
+                        val m = h * .3f
+                        c.drawRoundRect(x + m, top + m, x + w - m, top + h - m, h * .1f, h * .1f, paint)
+                        if (i == 1) {
+                            paint.style = Paint.Style.STROKE
+                            c.drawRoundRect(x, top, x + w, top + h, h * .18f, h * .18f, paint)
+                            paint.style = Paint.Style.FILL
+                        }
+                    } else c.drawRoundRect(x, top, x + w, top + h, h * .18f, h * .18f, paint)
+                }
+            }
             "spacing" -> { // the same four tiles, tight, normal or roomy
                 val n = 4
                 val gap = b.width() * floatArrayOf(0.01f, 0.04f, 0.08f)[index]
