@@ -582,6 +582,11 @@ class SportsHubActivity : Activity() {
         val lg = SportsHub.league(g.league)
         list.addView(text(hubTitle(g), 24f, bold = true).apply { setPadding(dp(8), dp(12), dp(8), 0) })
         list.addView(note(listOfNotNull(sub(g).toString(), g.channels.joinToString(", ").ifEmpty { null }).joinToString(" · ")))
+        // Where it is in an IPTV playlist, said up top so it shows even when no IPTV app was found on the TV.
+        hubGroup(g.league)?.let { grp ->
+            val look = hubLookFor(g.channels, SportsHub.mine(this))
+            list.addView(note(if (look != null) getString(R.string.hub_look_for_or_group, look, grp) else getString(R.string.hub_look_in_group, grp)))
+        }
         val t = token
         val picked = SportsHub.app(this, g.league)?.takeIf { launchIntent(it) != null }
         // The game itself in the TV's guide, when an app shares its guide: found after the page is up, so it goes first.
@@ -738,8 +743,12 @@ class SportsHubActivity : Activity() {
         val mine = SportsHub.mine(this@SportsHubActivity)
         val side = direct(g)?.let { (net, ch) -> "▶ $net · ${appName(ch.pkg) ?: ch.pkg}" }
             ?: hubLookFor(g.channels, mine)?.let { have -> if (mine != null) "✓ $have" else g.channels.take(2).joinToString(" · ") }
+            ?: hubGroup(g.league)?.let { getString(R.string.hub_group_short, it) }
             ?: if (g.channels.isNotEmpty()) getString(R.string.hub_not_mine) else ""
-        if (side.isNotEmpty()) addView(text(side, 15f, alpha = 0.75f),
+        // The playlist's league group goes with the channels: "FOX · NFL group".
+        val withGroup = hubGroup(g.league)?.takeIf { direct(g) == null && side.isNotEmpty() && !side.endsWith(getString(R.string.hub_group_short, it)) }
+            ?.let { "$side · " + getString(R.string.hub_group_short, it) } ?: side
+        if (withGroup.isNotEmpty()) addView(text(withGroup, 15f, alpha = 0.75f),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(16) })
     }
 
