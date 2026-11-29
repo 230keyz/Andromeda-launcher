@@ -346,7 +346,6 @@ class SportsHubActivity : Activity() {
             if (t != token || isDestroyed) return@teams
             showStatus(l)
             drawTeams(teams, l)
-            list.addView(row(getString(R.string.hub_change_teams), "›") { push { sportsPage() } })
             keepFocus()
             again(l.games)
         }
@@ -384,6 +383,7 @@ class SportsHubActivity : Activity() {
                 games.forEach { list.addView(gameRow(it).apply { setPadding(paddingLeft + dp(32), paddingTop, paddingRight, paddingBottom) }) }
             }
         }
+        list.addView(row(getString(R.string.hub_change_teams), "›") { push { sportsPage() } })
         target?.let { v -> list.post { v.requestFocus() } }
     }
 
