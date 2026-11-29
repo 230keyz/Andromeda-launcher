@@ -140,7 +140,7 @@ internal object SportsHub {
      * What a load found. [savedAt] is 0 when every answer is fresh, else the time of the oldest saved answer that
      * stood in for a failed request. [failed]: some request failed with nothing saved to show.
      */
-    class Load(val games: List<SportsGame>, val savedAt: Long, val failed: Boolean)
+    class Load(val games: List<SportsGame>, val savedAt: Long, val failed: Boolean, val early: Boolean = false)
 
     /** Today's games (local day) in the hub's leagues. [done] runs on the main thread. */
     fun today(ctx: Context, done: (Load) -> Unit) {
@@ -170,21 +170,37 @@ internal object SportsHub {
         if (!l.teams) listOf("day:${l.key}" to { CueSports.day(l, null) })
         else days.map { d -> "day:${l.key}:$d" to { CueSports.day(l, d) } }
 
-    /** Runs [jobs] six at a time on a thread of its own, saving each answer and using the saved one when a job fails. */
+    /**
+     * Runs [jobs] eight at a time on a thread of its own, saving each answer and using the saved one when a job fails.
+     * When every job has a saved answer, [done] first gets those right away ([Load.early]), then the fresh ones, so a
+     * page shows at once instead of waiting on every request. A team's schedule saved in the last three hours is used
+     * as it is (today's scoreboards, asked every time, carry the live scores).
+     */
     private fun run(ctx: Context, jobs: List<Pair<String, () -> List<SportsGame>?>>, done: (Load) -> Unit) {
         val app = ctx.applicationContext
         Thread {
-            val pool = Executors.newFixedThreadPool(6)
+            val now = System.currentTimeMillis()
+            val kept = jobs.map { (key, _) -> saved(app, key) }
+            if (kept.all { it != null }) {
+                val games = kept.flatMap { it!!.second }.distinctBy { it.id }
+                val oldest = kept.minOf { it!!.first }
+                main.post { done(Load(games, oldest, false, early = true)) }
+            }
+            val pool = Executors.newFixedThreadPool(8)
             val answers = try {
-                pool.invokeAll(jobs.map { (_, job) -> Callable { job() } }).map { f -> try { f.get() } catch (e: Exception) { null } }
+                pool.invokeAll(jobs.mapIndexed { i, (key, job) ->
+                    Callable {
+                        val k = kept[i]
+                        if (k != null && key.startsWith("team:") && now - k.first < SCHEDULE_FRESH_MS) k.second else job()?.also { save(app, key, it) }
+                    }
+                }).map { f -> try { f.get() } catch (e: Exception) { null } }
             } finally {
                 pool.shutdown()
             }
             var savedAt = 0L
             var failed = false
             val games = jobs.indices.flatMap { i ->
-                val key = jobs[i].first
-                answers[i]?.also { save(app, key, it) } ?: saved(app, key)?.let { (at, list) ->
+                answers[i] ?: kept[i]?.let { (at, list) ->
                     savedAt = if (savedAt == 0L) at else minOf(savedAt, at)
                     list
                 } ?: run { failed = true; emptyList() }
@@ -192,6 +208,8 @@ internal object SportsHub {
             main.post { done(Load(games, savedAt, failed)) }
         }.start()
     }
+
+    private const val SCHEDULE_FRESH_MS = 3 * 3_600_000L
 
     // ---------- the saved answers ----------
 

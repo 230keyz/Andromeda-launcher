@@ -78,5 +78,9 @@ android {
 }
 
 dependencies {
+    // The one exception to "no dependencies": the Sports Hub's player for live channels from the user's playlist.
+    // Android's own MediaPlayer stutters and gives up on long live IPTV streams; ExoPlayer is what IPTV apps use.
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
     testImplementation("junit:junit:4.13.2")
 }
