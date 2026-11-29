@@ -35,6 +35,9 @@ internal object TvGuide {
         }.start()
     }
 
+    /** Drops the kept list, so the next [channels] reads the guide again. */
+    fun forget() { keptAt = 0L }
+
     /** The kept list, without asking again (empty until [channels] has run). */
     fun known(): List<Channel> = kept.orEmpty()
 

@@ -138,7 +138,11 @@ class SportsHubActivity : Activity() {
     override fun onResume() {
         super.onResume()
         // Back from an app: the scores may have moved on. The first resume comes right after onCreate drew the page.
-        if (started && stack.isEmpty() && tab <= 2) { today = null; current() }
+        if (started) {
+            // A channel may have been added to an app's Favorites meanwhile: read the TV's guide again, then redraw.
+            TvGuide.forget()
+            TvGuide.channels(this) { if (!isDestroyed && stack.isEmpty() && tab <= 2) { today = null; current() } }
+        }
         started = true
     }
 
@@ -389,7 +393,10 @@ class SportsHubActivity : Activity() {
                 games.forEach { g ->
                     list.addView(gameRow(g).apply { setPadding(paddingLeft + dp(32), paddingTop, paddingRight, paddingBottom) })
                     // The game's own channels in every app that shares them, as a row of wide tiles under it: OK plays one.
-                    val chans = gameChannels(g)
+                    val chans = watchChannels(g)
+                    if (g.state != "post" && chans.isEmpty() && hubDay(g, ZoneId.systemDefault()) == LocalDate.now()) {
+                        list.addView(note(getString(R.string.hub_no_tiles)).apply { setPadding(paddingLeft + dp(40), paddingTop, paddingRight, paddingBottom) })
+                    }
                     if (chans.isNotEmpty()) {
                         val shelf = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(40), dp(4), dp(8), dp(10)) }
                         chans.forEach { ch ->
@@ -840,6 +847,16 @@ class SportsHubActivity : Activity() {
             ?.let { "$side · " + getString(R.string.hub_group_short, it) } ?: side
         if (withGroup.isNotEmpty()) addView(text(withGroup, 15f, alpha = 0.75f),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(16) })
+    }
+
+    /**
+     * Every channel on the TV's guide that shows [g]: its own game channels ("NFL 07: Giants at Colts") first, then the
+     * networks ESPN lists for it (FOX) in each app that shares them. None for a game that is over.
+     */
+    private fun watchChannels(g: SportsGame): List<TvGuide.Channel> {
+        if (g.state == "post") return emptyList()
+        val nets = hubGuideMatches(g.channels, TvGuide.known(), { it.name }, { it.pkg }, SportsHub.app(this, g.league)).map { it.second }
+        return (gameChannels(g) + nets).distinctBy { it.pkg + "|" + it.name }
     }
 
     /** The game's own channels on the TV's guide, by both team names; none for a game that is over. */
