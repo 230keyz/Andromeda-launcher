@@ -18,7 +18,8 @@
     <string name="video_added">Added \"%1$s\". Choose Use this video to apply it.</string>
     <string name="use_video">Use this video</string>
     <string name="remove_video">Remove a video…</string>
-    <string name="video_sources_credit">Choose a moving scene for your home screen. Downloads start on selection.</string>
+    <string name="video_sources_credit">Choose a moving scene for your home screen. It plays right away, in 1080p.</string>
+    <string name="video_sources_download">Choose a moving scene for your home screen. Downloads start on selection.</string>
     <string name="video_keep_one">Delete unused scenes</string>
     <string name="video_keep_one_desc">Your own videos and screensaver scenes stay</string>
     <string name="video_downloading">Downloading video: %1$d%%</string>

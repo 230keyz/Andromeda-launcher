@@ -2328,7 +2328,7 @@ class MainActivity : Activity() {
 
         val focus = rows.indexOfFirst { it.first == focusOn }.takeIf { it >= 0 } ?: initialIndex
         showPage(getString(R.string.video_wallpapers), rows, focus, styles = styles,
-            top = label(getString(R.string.video_sources_credit), 13f).apply { maxLines = 2; setPadding(dp(14), dp(4), dp(14), dp(12)) }) {
+            top = label(getString(if (streaming) R.string.video_sources_credit else R.string.video_sources_download), 13f).apply { maxLines = 2; setPadding(dp(14), dp(4), dp(14), dp(12)) }) {
             pickWallpaper(forDark, getString(R.string.manage_videos))
         }
     }
