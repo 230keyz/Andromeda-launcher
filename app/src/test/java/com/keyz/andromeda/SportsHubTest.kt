@@ -178,4 +178,9 @@ class SportsHubTest {
             SportsSide("9", "BOS", "Red Sox", "", null))
         assertEquals(listOf("yanks"), hubTeamGames(listOf(nfl, mlb), "2", now, league = "baseball/mlb").map { it.id })
     }
+
+    @Test fun yankeesLogoByAbbreviation() =
+        assertEquals("https://a.espncdn.com/i/teamlogos/mlb/500/nyy.png", hubTeamLogo("baseball", "mlb", "NYY", "10"))
+    @Test fun collegeLogoByNumber() =
+        assertEquals("https://a.espncdn.com/i/teamlogos/ncaa/500/183.png", hubTeamLogo("basketball", "mens-college-basketball", "SYR", "183"))
 }
