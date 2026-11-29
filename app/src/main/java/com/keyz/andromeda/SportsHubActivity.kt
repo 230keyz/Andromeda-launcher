@@ -143,7 +143,8 @@ class SportsHubActivity : Activity() {
         if (started) {
             // A channel may have been added to an app's Favorites meanwhile: read the TV's guide again, then redraw.
             TvGuide.forget()
-            TvGuide.channels(this) { if (!isDestroyed && stack.isEmpty() && tab <= 2) { today = null; current() } }
+            // Quietly: the page on show stays until the new one is drawn, with the cursor where it was.
+            TvGuide.channels(this) { if (!isDestroyed && stack.isEmpty() && tab <= 2) { today = null; quiet = true; holdingFocus { current() } } }
         }
         started = true
     }
@@ -188,8 +189,8 @@ class SportsHubActivity : Activity() {
         }
         // Up from the first row goes back to the tabs, to the tab on show.
         if (e.action == KeyEvent.ACTION_DOWN && e.keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-            val f = currentFocus
-            if (f != null && f.parent === list && list.indexOfChild(f) == firstFocusable()) {
+            val f = rowOf(currentFocus)
+            if (f != null && list.indexOfChild(f) == firstFocusable()) {
                 tabs[tab].requestFocus()
                 return true
             }
@@ -197,9 +198,39 @@ class SportsHubActivity : Activity() {
         return super.dispatchKeyEvent(e)
     }
 
-    private fun firstFocusable() = (0 until list.childCount).firstOrNull { list.getChildAt(it).isFocusable } ?: -1
+    // A shelf of tiles is not focusable itself, but its tiles are.
+    private fun canFocus(v: View) = v.isFocusable || v is HorizontalScrollView
 
-    private fun focusList() = list.post { list.getChildAt(firstFocusable().coerceAtLeast(0))?.takeIf { it.isFocusable }?.requestFocus() }
+    private fun firstFocusable() = (0 until list.childCount).firstOrNull { canFocus(list.getChildAt(it)) } ?: -1
+
+    private fun focusList() = list.post { list.getChildAt(firstFocusable().coerceAtLeast(0))?.takeIf { canFocus(it) }?.requestFocus() }
+
+    /** The child of [parent] that holds [v] (on the list, a tile's shelf for a tile); null when [v] is not in it. */
+    private fun childOf(v: View?, parent: ViewGroup): View? {
+        var at = v
+        while (at != null && at.parent !== parent) at = at.parent as? View
+        return at
+    }
+
+    private fun rowOf(v: View?) = childOf(v, list)
+
+    /**
+     * Draws the page again with [draw], keeping the cursor on the same row (and the same tile of a shelf), for new
+     * games coming in while the page is on show.
+     */
+    private fun holdingFocus(draw: () -> Unit) {
+        val f = currentFocus
+        val row = rowOf(f)
+        val at = row?.let { list.indexOfChild(it) } ?: -1
+        val tile = ((row as? HorizontalScrollView)?.getChildAt(0) as? ViewGroup)?.let { s -> s.indexOfChild(childOf(f, s)) } ?: -1
+        draw()
+        if (at < 0) return
+        list.post {
+            val again = (at downTo 0).map { list.getChildAt(it) }.firstOrNull { it != null && canFocus(it) } ?: return@post
+            val inner = ((again as? HorizontalScrollView)?.getChildAt(0) as? ViewGroup)?.let { s -> s.getChildAt(tile.coerceIn(0, s.childCount - 1)) }
+            (inner ?: again).requestFocus()
+        }
+    }
 
     private fun paintTabs() = tabs.forEachIndexed { i, t ->
         val focused = t.isFocused
@@ -260,6 +291,7 @@ class SportsHubActivity : Activity() {
      */
     private fun again(games: List<SportsGame>) {
         val t = token
+        refresh?.let(ui::removeCallbacks)
         val r = Runnable {
             if (t != token || isDestroyed) return@Runnable
             today = null
@@ -292,7 +324,7 @@ class SportsHubActivity : Activity() {
         SportsHub.today(this) { l ->
             today = l
             todayAt = System.currentTimeMillis()
-            if (t == token && !isDestroyed) done(l)
+            if (t == token && !isDestroyed) holdingFocus { done(l) }
         }
     }
 
@@ -356,7 +388,7 @@ class SportsHubActivity : Activity() {
         SportsHub.teams(this) { l ->
             if (t != token || isDestroyed) return@teams
             showStatus(l)
-            drawTeams(teams, l)
+            holdingFocus { drawTeams(teams, l) }
             keepFocus()
             again(l.games)
         }
@@ -397,26 +429,23 @@ class SportsHubActivity : Activity() {
             if (open) {
                 if (games.isEmpty()) list.addView(note(getString(if (l.failed) R.string.hub_offline_long else R.string.hub_team_none)))
                 games.forEach { g ->
-                    list.addView(gameRow(g).apply { setPadding(paddingLeft + dp(32), paddingTop, paddingRight, paddingBottom) })
                     // The game's own channels in every app that shares them, as a row of wide tiles under it: OK plays one.
                     val chans = watchChannels(g)
                     val mine = playlistChannels(g)
+                    var firstTile: View? = null
+                    // OK on a game with tiles goes down to its first tile; without tiles, to its page.
+                    list.addView(gameRow(g, if (chans.isEmpty() && mine.isEmpty()) null else ({ firstTile?.requestFocus(); Unit }))
+                        .apply { setPadding(paddingLeft + dp(32), paddingTop, paddingRight, paddingBottom) })
                     if (g.state != "post" && chans.isEmpty() && mine.isEmpty() && hubDay(g, ZoneId.systemDefault()) == LocalDate.now()) {
                         list.addView(note(getString(R.string.hub_no_tiles)).apply { setPadding(paddingLeft + dp(40), paddingTop, paddingRight, paddingBottom) })
                     }
                     if (chans.isNotEmpty() || mine.isNotEmpty()) {
-                        val shelf = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(40), dp(4), dp(8), dp(10)) }
                         // The playlist's own game channels first (they are the game), then what apps share.
-                        (mine.map { st -> tile(st, g) } + chans.map { ch -> tile(ch) }).forEach { c ->
-                            // Opening a team puts the cursor on its first channel, ready to play.
-                            if (key == focusKey && firstChannel == null) firstChannel = c
-                            shelf.addView(c)
-                        }
-                        list.addView(HorizontalScrollView(this).apply {
-                            isHorizontalScrollBarEnabled = false
-                            clipToPadding = false
-                            addView(shelf)
-                        })
+                        val tiles = mine.map { st -> tile(st) } + chans.map { ch -> tile(ch) }
+                        // Opening a team puts the cursor on its first channel, ready to play.
+                        if (key == focusKey && firstChannel == null) firstChannel = tiles.first()
+                        firstTile = tiles.first()
+                        list.addView(shelf(tiles, dp(40)))
                     }
                 }
             }
@@ -445,6 +474,8 @@ class SportsHubActivity : Activity() {
         SportsHub.week(this, lg) { l ->
             if (t != token || isDestroyed) return@week
             showStatus(l)
+            val f = rowOf(currentFocus)?.let { list.indexOfChild(it) }
+            if (f != null && keep == null) keep = f
             clear()
             list.addView(header(getString(R.string.hub_week, lg.name)))
             val zone = ZoneId.systemDefault()
@@ -736,12 +767,7 @@ class SportsHubActivity : Activity() {
         val mineChans = playlistChannels(g)
         if (gameChans.isNotEmpty() || mineChans.isNotEmpty()) {
             list.addView(header(getString(R.string.hub_game_channels)))
-            mineChans.forEach { st ->
-                list.addView(row(st.name, getString(R.string.hub_play_playlist, st.group.ifEmpty { getString(R.string.hub_playlist_short) }), null) { playStream(st, g) })
-            }
-            gameChans.forEach { ch ->
-                list.addView(row(ch.name, getString(R.string.hub_play_in, appName(ch.pkg) ?: ch.pkg), icon = resolve(ch.pkg)) { start(ch.intent) })
-            }
+            list.addView(shelf(mineChans.map { tile(it) } + gameChans.map { tile(it) }, dp(4)))
         }
         // Where it is in an IPTV playlist, said up top so it shows even when no IPTV app was found on the TV.
         if (gameChans.isEmpty() && mineChans.isEmpty()) hubGroup(g.league)?.let { grp ->
@@ -768,12 +794,11 @@ class SportsHubActivity : Activity() {
         // Every channel ESPN lists, each with every way this TV has to open it.
         if (g.channels.isNotEmpty()) list.addView(header(getString(R.string.hub_channels)))
         var any = false
+        // The networks' channels in the apps that share them, as tiles like the game's own.
+        val netTiles = g.channels.flatMap { ch -> hubGuideMatches(listOf(ch), TvGuide.known(), { it.name }, { it.pkg }, picked) }
+            .map { (_, gc) -> gc }.distinctBy { it.pkg + "|" + it.name }.map { tile(it) }
+        if (netTiles.isNotEmpty()) { any = true; list.addView(shelf(netTiles, dp(4))) }
         g.channels.forEach { ch ->
-            hubGuideMatches(listOf(ch), TvGuide.known(), { it.name }, { it.pkg }, picked).forEach { (_, gc) ->
-                any = true
-                list.addView(row(getString(R.string.hub_channel_in, gc.name, appName(gc.pkg) ?: gc.pkg), getString(R.string.hub_open_channel),
-                    icon = resolve(gc.pkg)) { start(gc.intent) })
-            }
             hubChannelPackages(ch).firstOrNull { launchIntent(it) != null }?.let { pkg ->
                 any = true
                 list.addView(row(getString(R.string.hub_watch_on, appName(pkg) ?: pkg), ch, icon = resolve(pkg)) { open(pkg) })
@@ -887,8 +912,19 @@ class SportsHubActivity : Activity() {
     /** A wide channel tile: the app's icon, the channel's name, and the app (with HD or SD when the name says). */
     private fun tile(ch: TvGuide.Channel) = tile(ch.name, appName(ch.pkg) ?: ch.pkg, resolve(ch.pkg)) { start(ch.intent) }
 
-    /** A channel from the user's own playlist: OK plays it in their IPTV player, or any video player. */
-    private fun tile(s: Xtream.Stream, g: SportsGame) = tile(s.name, getString(R.string.hub_playlist_short), null) { playStream(s, g) }
+    /** A channel from the user's own playlist: OK plays it in Andromeda's player. */
+    private fun tile(s: Xtream.Stream) = tile(s.name, getString(R.string.hub_playlist_short), null) { playStream(s) }
+
+    /** A row of [tiles] that scrolls sideways, [start] in from the left. */
+    private fun shelf(tiles: List<View>, start: Int) = HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+        clipToPadding = false
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(start, dp(4), dp(8), dp(10))
+            tiles.forEach { addView(it) }
+        })
+    }
 
     private fun tile(name: String, from: String, icon: ResolveInfo?, onClick: () -> Unit) = card(onClick).apply {
         layoutParams = LinearLayout.LayoutParams(dp(270), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(10) }
@@ -921,8 +957,8 @@ class SportsHubActivity : Activity() {
      * A game. OK goes straight to its channel when the TV's guide has it (in the league's own app first), else to
      * Watch on; holding OK always opens Watch on, with every way to watch it.
      */
-    private fun gameRow(g: SportsGame) = card {
-        push { watchPage(g) }
+    private fun gameRow(g: SportsGame, onClick: (() -> Unit)? = null) = card {
+        onClick?.invoke() ?: push { watchPage(g) }
     }.apply {
         val pics = if (g.name == null && (g.away?.logo != null || g.home?.logo != null)) listOf(g.away?.logo, g.home?.logo) else listOf(g.logo)
         pics.forEach { url ->
@@ -954,14 +990,11 @@ class SportsHubActivity : Activity() {
         return hubGameChannels(Xtream.known(), teams) { it.name }.take(12)
     }
 
-    /** Plays a playlist channel in the IPTV app picked for the league (or found on the TV), else any video player. */
-    private fun playStream(st: Xtream.Stream, g: SportsGame) {
-        val pkg = watchApps(SportsHub.app(this, g.league)).firstOrNull()
-        for (i in listOfNotNull(pkg?.let { Xtream.play(st, it) }, Xtream.play(st, null))) {
-            try { startActivity(i); return } catch (e: Exception) { }
-        }
-        toast(getString(R.string.hub_no_player))
-    }
+    /**
+     * Plays a playlist channel in Andromeda's own player: the provider may be set up only here, in no IPTV app, and
+     * IPTV apps don't take a channel handed to them anyway.
+     */
+    private fun playStream(st: Xtream.Stream) = start(PlayerActivity.intent(this, st.name, Xtream.urls(st)))
 
     /**
      * Every channel on the TV's guide that shows [g]: its own game channels ("NFL 07: Giants at Colts") first, then the

@@ -110,6 +110,12 @@
             android:exported="false"
             android:screenOrientation="landscape" />
 
+        <!-- The Sports Hub's player, for live channels from the user's own playlist. -->
+        <activity
+            android:name=".PlayerActivity"
+            android:exported="false"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize" />
+
         <activity
             android:name=".InputActivity"
             android:exported="false"

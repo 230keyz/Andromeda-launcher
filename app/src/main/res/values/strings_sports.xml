@@ -50,8 +50,6 @@
     <string name="hub_day_tomorrow">Tomorrow</string>
     <string name="hub_in_guide">On your TV guide</string>
     <string name="hub_channels">Channels</string>
-    <string name="hub_channel_in">%1$s in %2$s</string>
-    <string name="hub_open_channel">Open channel</string>
     <string name="hub_look_for">Look for %1$s</string>
     <string name="hub_found">Channels found on this TV</string>
     <string name="hub_found_none">No app shares its channels with the TV here. Your watch app still opens, and Andromeda tells you which channel to look for.</string>
@@ -74,7 +72,6 @@
     <string name="hub_look_in_group">Look in the %1$s group</string>
     <string name="hub_group_short">%1$s group</string>
     <string name="hub_game_channels">Game channels</string>
-    <string name="hub_play_in">Play in %1$s</string>
     <string name="hub_n_game_channels">%1$d game channels</string>
     <string name="hub_team_quiet">No games soon</string>
     <string name="hub_unfollow_again">Press OK again to unfollow</string>
@@ -82,10 +79,12 @@
     <string name="hub_n_providers">%1$d providers</string>
     <string name="hub_playlist_unset">Not set ›</string>
     <string name="hub_playlist_short">Your playlist</string>
-    <string name="hub_play_playlist">Play · %1$s</string>
     <string name="hub_xt_found">Found %1$d channels in your playlist</string>
     <string name="hub_xt_failed">Couldn\'t read your playlist. Check the server, username and password.</string>
-    <string name="hub_no_player">No app on this TV could play that channel.</string>
+    <string name="player_tuning">Tuning in to %s…</string>
+    <string name="player_reconnecting">Reconnecting to %s…</string>
+    <string name="player_buffering">Catching up…</string>
+    <string name="player_failed">This channel isn\'t on right now. Game channels often start shortly before kickoff. Press Back and try again closer to game time.</string>
     <string name="hub_playlist">Your playlists (Xtream)</string>
     <string name="hub_xt_phone">Add a provider</string>
     <string name="hub_xt_added">Added %1$s</string>

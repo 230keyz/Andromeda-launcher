@@ -28,13 +28,16 @@ Put changes that are not released under `## Unreleased`. Rename that heading to 
 - The Sports Hub's tabs go one at a time with the remote: **Today** is no longer skipped.
 - Each game in the Sports Hub shows the playlist group to look in, like **FOX · CBS · NFL group**, on its row and at the top of its page.
 - My teams shows each team's games from the past 7 days and the next 7 days.
-- **Your playlists (Xtream).** In the Sports Hub's Settings, **Add a provider** shows a QR code: scan it with your phone and fill in the server address, username, password and an optional name. Add as many providers as you like; the hub searches them all for each game's own channels, like **NFL 07: 1pm Giants at Colts**, as tiles under your team and on the game's page. OK plays one in your IPTV app, or in any video player. Press OK twice on a provider to remove it. A settings backup carries your providers, so a new box restored from it has them without typing.
+- **Your playlists (Xtream).** In the Sports Hub's Settings, **Add a provider** shows a QR code: scan it with your phone and fill in the server address, username, password and an optional name. Add as many providers as you like; the hub searches them all for each game's own channels, like **NFL 07: 1pm Giants at Colts**, as tiles under your team and on the game's page. OK plays one in Andromeda's own player. Press OK twice on a provider to remove it. A settings backup carries your providers, so a new box restored from it has them without typing.
 - Channel tiles also include the game's network (like **FOX in Tiviate**), and a game today with no shared channel says how to add one. The hub reads the TV's channels again each time you come back to it.
 - **Channel tiles under your team.** Press OK on a team in My teams and its game's channels open right under it as a row of wide tiles, from every app that shares them, with the cursor on the first. Left and Right move along; one more OK plays it. No long press.
 - My teams shows every team's logo, even in its off-season (the Yankees and the Mets had none). On a game's page, unfollowing a team takes a second press, so a stray OK no longer drops it from My teams.
 - **My teams** lists your teams A to Z, each on one line with its next game. Press OK on a team to open its last result and next games. Other teams no longer mix in (the Yankees showed the Titans' games, because ESPN gives them the same number in different leagues).
 - **Game channels.** Press OK on a game and its page lists the game's own channels from your IPTV app, like **NFL 07: 1pm Giants at Colts**, HD first. One press plays it. The game's row says how many it found.
 - The Sports Hub is a solid screen now: the home clock and apps no longer show through it.
+- **A player of its own.** Channels from your playlist play full screen in Andromeda, so a provider added only to the Sports Hub plays too. It reconnects by itself when a stream drops or stalls. Press Back to return.
+- The Sports Hub opens fast: it shows the games it saved last time at once, then updates them. Coming back from a channel keeps the page and the cursor where they were.
+- Press OK on a game in My teams to go down to its channel tiles. A game's page shows its channels as tiles too.
 
 ## 1.0.0
 

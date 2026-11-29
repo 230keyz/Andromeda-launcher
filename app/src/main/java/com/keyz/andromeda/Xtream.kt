@@ -1,8 +1,6 @@
 package com.keyz.andromeda
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONArray
@@ -175,11 +173,9 @@ internal object Xtream {
         }
     }
 
-    /** Plays [s] in [pkg] when given (the user's IPTV player), else in whichever video player the TV offers. */
-    fun play(s: Stream, pkg: String?): Intent =
-        Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(s.url), "video/*").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
-            if (pkg != null) setPackage(pkg)
-        }
+    /** Where [s] plays, best first: the provider's own stream (.ts), then its HLS one, which some providers prefer. */
+    fun urls(s: Stream): List<String> =
+        if (s.url.endsWith(".ts")) listOf(s.url, s.url.removeSuffix(".ts") + ".m3u8") else listOf(s.url)
 }
 
 /** "myhost.tv:8080/" or "http://myhost.tv:8080/get.php?..." as "http://myhost.tv:8080": the part Xtream calls are made on. */
