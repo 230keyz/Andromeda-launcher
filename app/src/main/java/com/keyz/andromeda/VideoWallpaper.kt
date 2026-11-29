@@ -13,8 +13,12 @@ import java.net.URL
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.GZIPInputStream
 
-/** Videos stay in Plume's wallpaper folder; no player runs after the home screen stops. */
-internal class VideoWallpaper(private val surface: SurfaceView, private val onFrame: () -> Unit, private val onError: () -> Unit) : SurfaceHolder.Callback {
+/**
+ * Videos stay in the wallpaper folder; no player runs after the home screen stops. A scene that isn't on disk plays
+ * from [stream]'s address when it gives one ("Play without downloading").
+ */
+internal class VideoWallpaper(private val surface: SurfaceView, private val onFrame: () -> Unit, private val onError: () -> Unit,
+                              private val stream: (String) -> String? = { null }) : SurfaceHolder.Callback {
     private var player: MediaPlayer? = null
     private var file: File? = null
     private var active = false
@@ -52,7 +56,8 @@ internal class VideoWallpaper(private val surface: SurfaceView, private val onFr
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
 
     private fun start() {
-        val target = file?.takeIf { it.isFile } ?: return onError()
+        val f = file ?: return onError()
+        val url = if (f.isFile) null else stream(f.name) ?: return onError()
         if (player != null) return
         try {
             player = MediaPlayer().also { p ->
@@ -62,7 +67,7 @@ internal class VideoWallpaper(private val surface: SurfaceView, private val onFr
                     false
                 }
                 p.setOnErrorListener { _, _, _ -> release(); onError(); true }
-                p.setDataSource(target.path)
+                if (url != null) p.setDataSource(HttpMediaSource(url)) else p.setDataSource(f.path)
                 p.setDisplay(surface.holder)
                 p.prepareAsync()
             }

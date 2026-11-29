@@ -458,7 +458,8 @@ class MainActivity : Activity() {
         findViewById<ViewGroup>(R.id.root).addView(glass, 3, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         videoWallpaper = VideoWallpaper(findViewById<SurfaceView>(R.id.videoWallpaper),
             { findViewById<ImageView>(R.id.wallpaper).alpha = 0f },
-            { findViewById<ImageView>(R.id.wallpaper).alpha = 1f; if (resumed) toast(getString(R.string.video_cannot_play), long = true) })
+            { findViewById<ImageView>(R.id.wallpaper).alpha = 1f; if (resumed) toast(getString(R.string.video_cannot_play), long = true) },
+            { name -> if (streamVideos()) videoScenes(this).firstOrNull { it.file == name }?.url else null })
         for (id in intArrayOf(R.id.appScroll, R.id.watchScroll, R.id.allApps)) findViewById<View>(id).setOnScrollChangeListener { _, _, _, _, _ -> glass.kick(150) }
         appRow = findViewById(R.id.appRow)
         watchRow = findViewById(R.id.watchRow)
@@ -628,9 +629,7 @@ class MainActivity : Activity() {
         }
         Wallhaven.onChanged = wallhavenChanged
         Wallhaven.refresh(applicationContext, prefs, photoEvery())
-        Reddit.onChanged = redditChanged
-        Reddit.onFailed = redditFailed
-        Reddit.refresh(applicationContext, prefs, photoEvery())
+        dropReddit()
         ui.post { updateBadge() } // after layout, so the icon has its size
         if (allAppsRequested) {
             if (intent.action == Intent.ACTION_ALL_APPS) intent.action = null
@@ -708,8 +707,6 @@ class MainActivity : Activity() {
             videoWallpaper.clear()
             if (Bing.onChanged === bingChanged) Bing.onChanged = null
             if (Wallhaven.onChanged === wallhavenChanged) Wallhaven.onChanged = null
-            if (Reddit.onChanged === redditChanged) Reddit.onChanged = null
-            if (Reddit.onFailed === redditFailed) Reddit.onFailed = null
             unregisterReceiver(packageReceiver)
             applicationContext.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(net)
             getSystemService(TvInputManager::class.java)?.unregisterCallback(inputCallback)
@@ -1327,7 +1324,6 @@ class MainActivity : Activity() {
         listOf(plainWallpaper(forDark).let { wallpaperName(it) to it }) +
             (wallpaperName(Bing.CHOICE) to Bing.CHOICE) +
             (wallpaperName(Wallhaven.CHOICE) to Wallhaven.CHOICE) +
-            (wallpaperName(Reddit.CHOICE) to Reddit.CHOICE) +
             (wallpaperName(ShowsWall.CHOICE) to ShowsWall.CHOICE) +
             (wallpaperDir()?.listFiles { f -> f.extension.lowercase() in setOf("jpg", "jpeg", "png", "webp") }
                 ?.sortedBy { it.name }?.map { it.nameWithoutExtension to "file:${it.name}" } ?: emptyList()) +
@@ -1493,7 +1489,6 @@ class MainActivity : Activity() {
     private fun wallpaperName(choice: String) = when {
         choice == Bing.CHOICE -> getString(R.string.bing_daily)
         choice == Wallhaven.CHOICE -> getString(R.string.wallhaven_named, wallhavenTopicName(Wallhaven.topic(prefs)))
-        choice == Reddit.CHOICE -> "r/" + Reddit.subreddit(prefs)
         choice == ShowsWall.CHOICE -> getString(R.string.shows_wallpaper)
         choice.startsWith("video:") -> videoScenes(this).firstOrNull { "video:${it.file}" == choice }?.name
             ?: choice.removePrefix("video:").substringBeforeLast('.')
@@ -1528,7 +1523,6 @@ class MainActivity : Activity() {
         val view = findViewById<ImageView>(R.id.wallpaper)
         if (resumed && choice == Bing.CHOICE) Bing.refresh(applicationContext, prefs)
         if (resumed && choice == Wallhaven.CHOICE) Wallhaven.refresh(applicationContext, prefs, photoEvery())
-        if (resumed && choice == Reddit.CHOICE) Reddit.refresh(applicationContext, prefs, photoEvery())
         val video = choice.startsWith("video:")
         val slideshow = choice.startsWith("folder:")
         val load = ++wallpaperLoad
@@ -1746,9 +1740,8 @@ class MainActivity : Activity() {
         if (choice.startsWith("plain:")) return null
         return when {
             choice == Bing.CHOICE -> fitWallpaper(allowUhd) { Bing.file(this).inputStream() }
-            // Until an online picture arrives (or when it can't), the first Andromeda Collection picture shows, not black.
+            // Until a Wallhaven picture arrives (or when it can't), the first Andromeda Collection picture shows, not black.
             choice == Wallhaven.CHOICE -> if (Wallhaven.file(this).exists()) fitWallpaper(allowUhd) { Wallhaven.file(this).inputStream() } else collectionStandIn(allowUhd)
-            choice == Reddit.CHOICE -> if (Reddit.file(this).exists()) fitWallpaper(allowUhd) { Reddit.file(this).inputStream() } else collectionStandIn(allowUhd)
             choice == ShowsWall.CHOICE -> {
                 ShowsWall.migrate(this)
                 fitWallpaper(allowUhd) { ShowsWall.file(this).inputStream() }
@@ -1804,6 +1797,8 @@ class MainActivity : Activity() {
             Tile(getString(R.string.wall_collection), help = R.string.help_built_in, cover = R.drawable.wall_cover_collection, captionIcon = R.drawable.ms_landscape) { pickBuiltIn(forDark) },
             Tile(getString(R.string.aerial_views), cover = R.drawable.wall_cover_aerial, captionIcon = R.drawable.ms_movie) { pickVideoWallpaper(forDark) },
             Tile(getString(R.string.wall_automatic), cover = R.drawable.wall_cover_automatic, captionIcon = R.drawable.ms_shuffle) { pickAutomaticWallpaper(forDark) },
+            Tile(getString(R.string.my_themes), help = R.string.help_my_themes, cover = R.drawable.wall_cover_themes, captionIcon = R.drawable.ms_palette,
+                detail = Themes.names(prefs).size.let { resources.getQuantityString(R.plurals.n_themes, it, it) }) { pickThemes(forDark) },
         )
         val entry = when (focusOn) {
             getString(R.string.built_in) -> getString(R.string.wall_collection)
@@ -1854,10 +1849,9 @@ class MainActivity : Activity() {
     }
 
     private fun pickAutomaticWallpaper(forDark: Boolean, focusOn: String? = null) {
-        val tiles = listOf(Bing.CHOICE, Wallhaven.CHOICE, Reddit.CHOICE, ShowsWall.CHOICE).map { choice ->
+        val tiles = listOf(Bing.CHOICE, Wallhaven.CHOICE, ShowsWall.CHOICE).map { choice ->
             Tile(wallpaperName(choice), choice) {
                 if (choice == Wallhaven.CHOICE) pickWallhavenTopic(forDark)
-                else if (choice == Reddit.CHOICE) pickSubreddit(forDark)
                 else {
                     setWallpaper(forDark, choice)
                     previewWallpaper(choice) { pickAutomaticWallpaper(forDark, choice) }
@@ -1866,23 +1860,6 @@ class MainActivity : Activity() {
         }
         wallGrid(getString(R.string.wall_automatic), listOf(null to tiles), forDark, currentWallpaper(forDark), focusOn,
             columns = 2, tileHeight = 94) { pickWallpaper(forDark, getString(R.string.wall_automatic)) }
-    }
-
-    /** Reddit: pick a subreddit, then the wallpaper switches to it and a picture from it is fetched now. */
-    private fun pickSubreddit(forDark: Boolean) {
-        val chosen = currentWallpaper(forDark) == Reddit.CHOICE
-        val now = Reddit.subreddit(prefs)
-        showPage(getString(R.string.reddit_subreddit), Reddit.SUBREDDITS.map { sub ->
-            page("r/$sub", if (chosen && sub == now) CHOSEN else "") {
-                Reddit.setSubreddit(prefs, sub)
-                Reddit.file(this).delete()
-                setWallpaper(forDark, Reddit.CHOICE)
-                toast(getString(R.string.reddit_loading))
-                previewWallpaper(Reddit.CHOICE) { pickAutomaticWallpaper(forDark, Reddit.CHOICE) }
-            }
-        }, focus = Reddit.SUBREDDITS.indexOf(now).coerceAtLeast(0), crumb = getString(R.string.wall_automatic)) {
-            pickAutomaticWallpaper(forDark, Reddit.CHOICE)
-        }
     }
 
     private fun wallhavenTopicName(topic: String) =
@@ -2173,6 +2150,7 @@ class MainActivity : Activity() {
         val scene = videoScenes(this).randomOrNull() ?: return
         val file = File(dir, scene.file)
         if (file.isFile && validVideo(file)) previewVideo(forDark, file, back)
+        else if (streamVideos()) streamScene(forDark, scene)
         else downloadVideo(forDark, scene, file, back)
     }
 
@@ -2287,6 +2265,16 @@ class MainActivity : Activity() {
         }
     }
 
+    /** "Play without downloading": scenes from the list play from the internet instead of being saved first. On by default. */
+    private fun streamVideos() = prefs.getBoolean("video_stream", true)
+
+    /** Click to play: the scene becomes the wallpaper at once and streams; the panel closes so it shows. */
+    private fun streamScene(forDark: Boolean, scene: VideoScene) {
+        setWallpaper(forDark, "video:${scene.file}")
+        toast(getString(R.string.video_streaming, scene.name))
+        closeLauncherSettings()
+    }
+
     private fun pickVideoWallpaper(forDark: Boolean, focusOn: String? = null) {
         fun returnToControl(id: Int) = pickVideoWallpaper(forDark, getString(id))
         val dir = wallpaperDir() ?: return
@@ -2296,6 +2284,7 @@ class MainActivity : Activity() {
         val files = dir.listFiles { f -> f.extension.equals("mp4", true) }?.sortedBy { it.name } ?: emptyList()
         val own = files.filterNot { file -> allScenes.any { it.file == file.name } }
         val keepOne = prefs.getBoolean("video_keep_one", false)
+        val streaming = streamVideos()
 
 
         val rows = listOf(
@@ -2311,6 +2300,10 @@ class MainActivity : Activity() {
                 previewVideo(forDark, file) { pickVideoWallpaper(forDark, file.nameWithoutExtension) }
             }
         } + listOf(
+            page(getString(R.string.video_stream), toggle(streaming)) {
+                prefs.edit().putBoolean("video_stream", !streaming).apply()
+                returnToControl(R.string.video_stream)
+            },
             page(getString(R.string.video_keep_one), toggle(keepOne)) {
                 val next = !keepOne
                 prefs.edit().putBoolean("video_keep_one", next).apply()
@@ -2323,6 +2316,7 @@ class MainActivity : Activity() {
 
         val styles = rows.map { r ->
             if (r.first == getString(R.string.video_keep_one)) RowStyle(sub = getString(R.string.video_keep_one_desc))
+            else if (r.first == getString(R.string.video_stream)) RowStyle(sub = getString(R.string.video_stream_desc))
             else null
         }
 
@@ -2336,7 +2330,7 @@ class MainActivity : Activity() {
 
         val focus = rows.indexOfFirst { it.first == focusOn }.takeIf { it >= 0 } ?: initialIndex
         showPage(getString(R.string.video_wallpapers), rows, focus, styles = styles,
-            top = label(getString(R.string.video_sources_credit), 13f).apply { maxLines = 2; setPadding(dp(14), dp(4), dp(14), dp(12)) }) {
+            top = label(getString(if (streaming) R.string.video_sources_credit else R.string.video_sources_download), 13f).apply { maxLines = 2; setPadding(dp(14), dp(4), dp(14), dp(12)) }) {
             pickWallpaper(forDark, getString(R.string.manage_videos))
         }
     }
@@ -2349,6 +2343,7 @@ class MainActivity : Activity() {
             page(item.name, if (current == "video:${file.name}") CHOSEN else "") {
                 val back = { pickVideoScenesList(forDark, title, scenes, item.name, onBack) }
                 if (file.isFile && validVideo(file)) previewVideo(forDark, file, back)
+                else if (streamVideos()) streamScene(forDark, item)
                 else downloadVideo(forDark, item, file, back)
             }
         }
@@ -2468,8 +2463,6 @@ class MainActivity : Activity() {
         if (choice == Bing.CHOICE) Bing.refresh(applicationContext, prefs, force = true)
         Wallhaven.dropIfUnused(applicationContext, prefs)
         if (choice == Wallhaven.CHOICE) Wallhaven.refresh(applicationContext, prefs, photoEvery(), force = true)
-        Reddit.dropIfUnused(applicationContext, prefs)
-        if (choice == Reddit.CHOICE) Reddit.refresh(applicationContext, prefs, photoEvery(), force = true)
         dropShowsIfUnused()
         if (choice == ShowsWall.CHOICE) {
             prefs.edit().remove("wp_show_key").putLong("wp_show_at", 0).apply()
@@ -2486,10 +2479,18 @@ class MainActivity : Activity() {
 
     private val wallhavenChanged: () -> Unit = { if (currentWallpaper() == Wallhaven.CHOICE) loadWallpaper() }
 
-    private val redditChanged: () -> Unit = { if (currentWallpaper() == Reddit.CHOICE) loadWallpaper() }
-
-    private val redditFailed: (String) -> Unit = { why ->
-        if (!isDestroyed && currentWallpaper() == Reddit.CHOICE) toast(getString(R.string.reddit_failed, why), long = true)
+    /**
+     * Reddit wallpapers were removed: a TV still set to them moves to the Andromeda Collection, and the saved picture
+     * and settings go.
+     */
+    private fun dropReddit() {
+        val edit = prefs.edit()
+        for (key in listOf("wp_dark", "wp_light")) {
+            if (prefs.getString(key, null) == "reddit") edit.putString(key, packFiles().firstOrNull()?.let { "pack:$it" } ?: Bing.CHOICE)
+        }
+        edit.remove("rd_sub").remove("rd_at").remove("rd_try").remove("rd_last").apply()
+        File(filesDir, "reddit.img").delete()
+        File(filesDir, "reddit.part").delete()
     }
 
     // ---------- shows wallpaper (see ShowsWall) ----------
@@ -2857,11 +2858,6 @@ class MainActivity : Activity() {
             }
             if (currentWallpaper() == Wallhaven.CHOICE) {
                 Wallhaven.refresh(applicationContext, prefs, photoEvery())
-                ui.postDelayed(this, 60_000L)
-                return
-            }
-            if (currentWallpaper() == Reddit.CHOICE) {
-                Reddit.refresh(applicationContext, prefs, photoEvery())
                 ui.postDelayed(this, 60_000L)
                 return
             }
@@ -4629,7 +4625,6 @@ class MainActivity : Activity() {
                 when {
                     choice == Bing.CHOICE -> BitmapFactory.decodeFile(Bing.file(this@MainActivity).path, small)
                     choice == Wallhaven.CHOICE -> BitmapFactory.decodeFile(Wallhaven.file(this@MainActivity).path, small)
-                    choice == Reddit.CHOICE -> BitmapFactory.decodeFile(Reddit.file(this@MainActivity).path, small)
                     choice == ShowsWall.CHOICE -> BitmapFactory.decodeFile(ShowsWall.file(this@MainActivity).path, small)
                     choice.startsWith("file:") -> BitmapFactory.decodeFile(File(wallpaperDir(), choice.removePrefix("file:")).path, small)
                     choice.startsWith("pack:") -> BitmapFactory.decodeFile(File(packDir(), choice.removePrefix("pack:")).path, small)
@@ -5051,6 +5046,9 @@ class MainActivity : Activity() {
         (banner as? BitmapDrawable)?.isFilterBitmap = true
         banner.setBounds((w - dw) / 2, (h - dh) / 2, (w - dw) / 2 + dw, (h - dh) / 2 + dh)
         banner.draw(Canvas(bmp))
+        // Tile background None: the banner's own plain backdrop (Apple TV's black box) goes too, so only the logo floats.
+        val floating = floatingTiles()
+        if (floating) clearBackdrop(bmp)
         // Monochrome banner: grey at rest, in colour while selected, as the marks brighten in dark mode.
         val grey = iconStyle() == "bannermono"
         val rest = if (dark) 0.8f else 1f
@@ -5061,7 +5059,9 @@ class MainActivity : Activity() {
         }
         // A colour banner rests dimmed a little, so the selected one, risen out of the row, also stands out in
         // brightness. The dim fades over the same 160 ms as the lift.
-        val dim = View(this).apply { setBackgroundColor(Color.BLACK); alpha = if (grey) 0f else BANNER_DIM }
+        // Floating, a black layer would show as a box: the picture itself dims instead.
+        val dim = View(this).apply { setBackgroundColor(Color.BLACK); alpha = if (grey || floating) 0f else BANNER_DIM }
+        if (floating && !grey) pic.alpha = 1f - BANNER_DIM
         val col = FrameLayout(this).apply {
             addView(pic, MATCH_PARENT, MATCH_PARENT)
             addView(dim, MATCH_PARENT, MATCH_PARENT)
@@ -5069,7 +5069,8 @@ class MainActivity : Activity() {
             setOnClickListener { launch(a) }
         }
         style(col, dp(8), card = false, lift = 1.12f) { focused ->
-            if (!grey) dim.animate().alpha(if (focused) 0f else BANNER_DIM).setDuration(160).start()
+            if (floating && !grey) pic.animate().alpha(if (focused) 1f else 1f - BANNER_DIM).setDuration(160).start()
+            else if (!grey) dim.animate().alpha(if (focused) 0f else BANNER_DIM).setDuration(160).start()
             if (!grey) return@style
             pic.colorFilter = if (focused) null else GREYSCALE
             pic.animate().alpha(if (focused) 1f else rest).setDuration(160).start()
@@ -5728,7 +5729,7 @@ class MainActivity : Activity() {
     }
 
     /**
-     * The top bar's Next wallpaper: a new picture for an online source, the next photo of a folder, and otherwise the
+     * The top bar's Next wallpaper: a new picture for Wallhaven, the next photo of a folder, and otherwise the
      * next Andromeda Collection picture.
      */
     private fun nextWallpaper() {
@@ -5737,10 +5738,6 @@ class MainActivity : Activity() {
             c == Wallhaven.CHOICE -> {
                 toast(getString(R.string.wallhaven_loading))
                 Wallhaven.refresh(applicationContext, prefs, photoEvery(), force = true)
-            }
-            c == Reddit.CHOICE -> {
-                toast(getString(R.string.reddit_loading))
-                Reddit.refresh(applicationContext, prefs, photoEvery(), force = true)
             }
             c.startsWith("folder:") -> nextPhoto()
             else -> {
@@ -7564,6 +7561,49 @@ class MainActivity : Activity() {
 
     /** The bottom row's name: the user's own, else the one channel on, else Continue Watching. */
     private fun rowName() = prefs.getString("row_name", null).orEmpty().ifEmpty { autoRowName ?: getString(R.string.continue_watching) }
+
+    /** My themes: save the current look under a name, or go back to a saved one (see Themes). */
+    private fun pickThemes(forDark: Boolean, focus: Int = 0) {
+        val names = Themes.names(prefs)
+        showPage(getString(R.string.my_themes), listOf(page(getString(R.string.save_theme), "›") { saveTheme(forDark) }) +
+            names.map { name -> page(name, "›") { themeActions(forDark, name) } }, focus) { pickWallpaper(forDark, getString(R.string.my_themes)) }
+    }
+
+    /** A name box on top; the row under it saves straight away with a ready-made name, so no typing is needed. */
+    private fun saveTheme(forDark: Boolean) {
+        val taken = Themes.names(prefs).toSet()
+        val suggested = generateSequence(1) { it + 1 }.map { getString(R.string.theme_default_name, it) }.first { it !in taken }
+        fun store(name: String) {
+            val n = name.ifBlank { suggested }.take(40)
+            Themes.save(prefs, n)
+            toast(getString(R.string.theme_saved, n))
+            pickThemes(forDark, Themes.names(prefs).indexOf(n) + 1)
+        }
+        val field = textField("", getString(R.string.theme_name_hint), InputType.TYPE_TEXT_FLAG_CAP_WORDS, EditorInfo.IME_ACTION_DONE) { store(it) }
+        showPage(getString(R.string.save_theme), listOf(page(getString(R.string.save_theme_as, suggested)) { store(suggested) }),
+            top = field.parent as View) { pickThemes(forDark) }
+        settingsList.getChildAt(1).nextFocusUpId = field.id
+    }
+
+    private fun themeActions(forDark: Boolean, name: String) {
+        showPage(name, listOf(
+            page(getString(R.string.use_theme)) {
+                if (Themes.use(prefs, name)) {
+                    toast(getString(R.string.theme_in_use, name))
+                    recreate() // colours, wallpaper and the row are set up once per activity; this lands on the new home screen
+                }
+            },
+            page(getString(R.string.update_theme)) {
+                Themes.save(prefs, name)
+                toast(getString(R.string.theme_saved, name))
+                pickThemes(forDark, Themes.names(prefs).indexOf(name) + 1)
+            },
+            page(getString(R.string.delete_theme)) {
+                Themes.delete(prefs, name)
+                pickThemes(forDark)
+            },
+        )) { pickThemes(forDark, Themes.names(prefs).indexOf(name) + 1) }
+    }
 
     private fun pickRowName() {
         val field = textField(prefs.getString("row_name", null).orEmpty(), autoRowName ?: getString(R.string.continue_watching),
